@@ -1,0 +1,62 @@
+name: flake-check
+
+# Evaluación y build del flake en CI.
+#
+# Ojo: un `nix flake check` normal CONSTRUYE todos los checks, incluido
+# checks.vm-enerbyvm (nixosTest definido en modules/checks/vm-tests.nix).
+# Ese check levanta una VM QEMU y necesita /dev/kvm, que los runners
+# hosted de GitHub no ofrecen. Por eso:
+#   - eval: solo evalúa el flake (--no-build), sin construir nada.
+#   - build: construye únicamente el toplevel del sistema enerbyvm.
+#   - vm-test: job aparte, manual, en runner self-hosted con KVM.
+
+on:
+  push:
+    branches: [main, develop, "issue/**", "qa/**", "hotfix/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flake-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  eval:
+    name: eval flake
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Nix
+        # Tag mayor verificado (último release: v23); el README del action documenta @main.
+        uses: DeterminateSystems/nix-installer-action@v23
+      - name: nix flake check (sin construir)
+        run: nix flake check --all-systems --no-build --keep-going
+
+  build:
+    name: build enerbyvm
+    needs: eval
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@v23
+      - name: Build toplevel de enerbyvm
+        run: nix build .#nixosConfigurations.enerbyvm.config.system.build.toplevel
+
+  vm-test:
+    name: vm test (manual, KVM)
+    # No corre en cada push/PR: checks.x86_64-linux.vm-enerbyvm es un
+    # nixosTest que arranca una VM del sistema completo; requiere /dev/kvm,
+    # tarda varios minutos y es más frágil que la evaluación. Solo manual,
+    # en un runner self-hosted con KVM.
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: [self-hosted, linux, kvm]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@v23
+      - name: Run VM test
+        run: nix build .#checks.x86_64-linux.vm-enerbyvm --no-link
