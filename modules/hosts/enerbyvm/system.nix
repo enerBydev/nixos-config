@@ -1,8 +1,6 @@
 { ... }: {
   flake.nixosModules.enerbyvmSystem = { pkgs, ... }: {
     # Configuración específica del host enerbyvm (pendiente de mover a features en R3).
-    services.displayManager.cosmic-greeter.enable = true;
-    services.desktopManager.cosmic.enable = true;
     services.printing.enable = true;
 
     services.pulseaudio.enable = false;
