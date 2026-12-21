@@ -1,0 +1,16 @@
+name: Feature
+description: Nueva capacidad o decisión
+labels: [feature]
+body:
+  - type: textarea
+    id: need
+    attributes: { label: Necesidad, description: Problema antes que solución }
+    validations: { required: true }
+  - type: textarea
+    id: proposal
+    attributes: { label: Propuesta }
+  - type: dropdown
+    id: impact
+    attributes:
+      label: Impacto arquitectónico
+      options: ["Ninguno", "Reversible", "Irreversible (requiere ADR)"]
