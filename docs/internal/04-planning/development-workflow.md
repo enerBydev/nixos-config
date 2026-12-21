@@ -99,3 +99,4 @@ Reglas:
 5. Solo el orquestador invoca modelos de decisión; los subagentes reciben el
    resultado ya calculado (evita llamadas duplicadas).
 6. Disponibilidad: @@tools.opencode.models({ type: "decision" })@@.
+7. Pipeline dinámico de decisión: `openrouter/typesafe/jev-1.16` → si falla `opencode/jev-1.13-free` → si falla `subq/subq-snap-1.3`. Se intenta en orden y se registra qué modelo respondió.
