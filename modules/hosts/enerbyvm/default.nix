@@ -1,8 +1,11 @@
 { self, inputs, ... }: {
   flake.nixosConfigurations.enerbyvm = inputs.nixpkgs.lib.nixosSystem {
     modules = [
-      ../../../configuration.nix
+      ./_hardware-configuration.nix
+      self.nixosModules.enerbyvmSystem
       self.nixosModules.homeManager
+      self.nixosModules.core
+      self.nixosModules.network
     ];
   };
 }
