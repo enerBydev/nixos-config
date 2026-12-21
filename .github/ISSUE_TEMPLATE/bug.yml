@@ -1,0 +1,14 @@
+name: Bug
+description: Algo no funciona
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes: { label: Qué pasa, description: Esperado vs real }
+    validations: { required: true }
+  - type: textarea
+    id: repro
+    attributes: { label: Cómo reproducir }
+  - type: input
+    id: host
+    attributes: { label: Host y versión }

@@ -1,0 +1,1235 @@
+{
+  "$schema": "docs/internal/04-planning/issue-backlog",
+  "version": "0.2.0",
+  "updated": "2026-12-21",
+  "repository": "enerBydev/nixos-config",
+  "labels": [
+    {
+      "name": "area/governance",
+      "color": "ededed",
+      "description": "area/governance"
+    },
+    {
+      "name": "area/core",
+      "color": "ededed",
+      "description": "area/core"
+    },
+    {
+      "name": "area/hosts",
+      "color": "ededed",
+      "description": "area/hosts"
+    },
+    {
+      "name": "area/hm",
+      "color": "ededed",
+      "description": "area/hm"
+    },
+    {
+      "name": "area/wrappers",
+      "color": "ededed",
+      "description": "area/wrappers"
+    },
+    {
+      "name": "area/secrets",
+      "color": "ededed",
+      "description": "area/secrets"
+    },
+    {
+      "name": "area/ci",
+      "color": "ededed",
+      "description": "area/ci"
+    },
+    {
+      "name": "area/testing",
+      "color": "ededed",
+      "description": "area/testing"
+    },
+    {
+      "name": "area/deploy",
+      "color": "ededed",
+      "description": "area/deploy"
+    },
+    {
+      "name": "area/observability",
+      "color": "ededed",
+      "description": "area/observability"
+    },
+    {
+      "name": "area/network",
+      "color": "ededed",
+      "description": "area/network"
+    },
+    {
+      "name": "area/containers",
+      "color": "ededed",
+      "description": "area/containers"
+    },
+    {
+      "name": "area/storage",
+      "color": "ededed",
+      "description": "area/storage"
+    },
+    {
+      "name": "area/docs",
+      "color": "ededed",
+      "description": "area/docs"
+    },
+    {
+      "name": "type/epic",
+      "color": "ededed",
+      "description": "type/epic"
+    },
+    {
+      "name": "type/feat",
+      "color": "ededed",
+      "description": "type/feat"
+    },
+    {
+      "name": "type/fix",
+      "color": "ededed",
+      "description": "type/fix"
+    },
+    {
+      "name": "type/chore",
+      "color": "ededed",
+      "description": "type/chore"
+    },
+    {
+      "name": "type/docs",
+      "color": "ededed",
+      "description": "type/docs"
+    },
+    {
+      "name": "type/test",
+      "color": "ededed",
+      "description": "type/test"
+    },
+    {
+      "name": "type/ci",
+      "color": "ededed",
+      "description": "type/ci"
+    },
+    {
+      "name": "type/research",
+      "color": "ededed",
+      "description": "type/research"
+    },
+    {
+      "name": "priority/p0",
+      "color": "ededed",
+      "description": "priority/p0"
+    },
+    {
+      "name": "priority/p1",
+      "color": "ededed",
+      "description": "priority/p1"
+    },
+    {
+      "name": "priority/p2",
+      "color": "ededed",
+      "description": "priority/p2"
+    },
+    {
+      "name": "priority/p3",
+      "color": "ededed",
+      "description": "priority/p3"
+    },
+    {
+      "name": "state/backlog",
+      "color": "ededed",
+      "description": "state/backlog"
+    },
+    {
+      "name": "state/ready",
+      "color": "ededed",
+      "description": "state/ready"
+    },
+    {
+      "name": "state/in-progress",
+      "color": "ededed",
+      "description": "state/in-progress"
+    },
+    {
+      "name": "state/dev-eval",
+      "color": "ededed",
+      "description": "state/dev-eval"
+    },
+    {
+      "name": "state/qa",
+      "color": "ededed",
+      "description": "state/qa"
+    },
+    {
+      "name": "state/develop",
+      "color": "ededed",
+      "description": "state/develop"
+    },
+    {
+      "name": "state/main",
+      "color": "ededed",
+      "description": "state/main"
+    }
+  ],
+  "milestones": [
+    "R0 Fundación",
+    "R2 Núcleo",
+    "R6 Secretos",
+    "R4 Home Manager",
+    "R3 Features",
+    "R5 Host piloto",
+    "R7 CI y caché",
+    "R8 Despliegue",
+    "R9 Servidores",
+    "R10 Malla",
+    "R11 Backups y DR",
+    "R12 Release"
+  ],
+  "issues": [
+    {
+      "key": "SDN-001",
+      "title": "[EPIC] Fundación: gobernanza, documentación y repo base",
+      "phase": "R0 Fundación",
+      "labels": [
+        "area/governance",
+        "area/docs",
+        "type/epic",
+        "priority/p0",
+        "state/ready"
+      ],
+      "depends_on": [],
+      "context": "El proyecto parte de un repo primitivo monolítico con un sistema de documentación interna (docs/internal) y pública (docs/public).",
+      "scope": [
+        "Mantener el sistema de docs y ADRs",
+        "Crear README raíz",
+        "Publicar plantillas y CI de docs"
+      ],
+      "acceptance": [
+        "check-docs en verde",
+        "Todo cambio con ADR o registro",
+        "La documentación se valida de forma reproducible"
+      ],
+      "tests": [
+        "bash docs/internal/tools/check-docs.sh"
+      ]
+    },
+    {
+      "key": "SDN-002",
+      "title": "Migrar el repo primitivo a flake",
+      "phase": "R0 Fundación",
+      "labels": [
+        "area/core",
+        "type/feat",
+        "priority/p0",
+        "state/ready"
+      ],
+      "depends_on": [
+        "SDN-001"
+      ],
+      "context": "configuration.nix importa <home-manager/nixos> por canal y no hay flake.lock: dos rebuilds pueden diferir.",
+      "scope": [
+        "flake.nix con inputs fijados",
+        "modules/parts.nix",
+        "flake.lock commiteado"
+      ],
+      "acceptance": [
+        "nix flake show evalúa",
+        "Un checkout limpio construye sin canales",
+        "Home Manager entra como módulo flake"
+      ],
+      "tests": [
+        "nix flake check",
+        "nix build .#nixosConfigurations.enerbyvm.config.system.build.toplevel"
+      ]
+    },
+    {
+      "key": "SDN-003",
+      "title": "Estructura de módulos y convenciones",
+      "phase": "R0 Fundación",
+      "labels": [
+        "area/core",
+        "area/docs",
+        "type/chore",
+        "priority/p0",
+        "state/ready"
+      ],
+      "depends_on": [
+        "SDN-002"
+      ],
+      "context": "La configuración es un monolito; import-tree necesita una convención clara de carpetas.",
+      "scope": [
+        "modules/{hosts,attrs,system,features,home}",
+        "modules/README.md",
+        "Convención default.nix y prefijo _"
+      ],
+      "acceptance": [
+        "import-tree carga todo sin rutas",
+        "Cada carpeta documentada",
+        "Sin módulos duplicados"
+      ],
+      "tests": [
+        "nix flake check"
+      ]
+    },
+    {
+      "key": "SDN-004",
+      "title": "Devshell, formato y hooks",
+      "phase": "R0 Fundación",
+      "labels": [
+        "area/core",
+        "area/testing",
+        "type/chore",
+        "priority/p1",
+        "state/ready"
+      ],
+      "depends_on": [
+        "SDN-002"
+      ],
+      "context": "Hace falta un entorno reproducible de desarrollo y formato.",
+      "scope": [
+        "devShell con nixd, statix, deadnix, sops, age, nh",
+        "treefmt-nix",
+        "git-hooks.nix"
+      ],
+      "acceptance": [
+        "nix develop entra",
+        "nix fmt sin diffs",
+        "pre-commit corre"
+      ],
+      "tests": [
+        "nix develop -c nix fmt -- --check",
+        "pre-commit run --all-files"
+      ]
+    },
+    {
+      "key": "SDN-005",
+      "title": "CI de documentación y plantillas",
+      "phase": "R0 Fundación",
+      "labels": [
+        "area/ci",
+        "area/docs",
+        "type/ci",
+        "priority/p1",
+        "state/ready"
+      ],
+      "depends_on": [
+        "SDN-001"
+      ],
+      "context": "Se necesita validar la documentación en cada push.",
+      "scope": [
+        "Workflow docs-check",
+        "Plantillas Issue/PR",
+        "release-please configurado"
+      ],
+      "acceptance": [
+        "Workflow en verde",
+        "Plantillas disponibles",
+        "Sin release todavía"
+      ],
+      "tests": [
+        "gh workflow view docs-check"
+      ]
+    },
+    {
+      "key": "SDN-006",
+      "title": "Host enerbyvm y hardware config",
+      "phase": "R2 Núcleo",
+      "labels": [
+        "area/hosts",
+        "type/feat",
+        "priority/p0",
+        "state/ready"
+      ],
+      "depends_on": [
+        "SDN-003"
+      ],
+      "context": "La VM de pruebas es el primer host real del sistema.",
+      "scope": [
+        "nixosConfiguration enerbyvm",
+        "hardware.nix versionado",
+        "build-vm"
+      ],
+      "acceptance": [
+        "El host existe",
+        "El hardware config está en git",
+        "build-vm arranca"
+      ],
+      "tests": [
+        "nix build .#nixosConfigurations.enerbyvm.config.system.build.vm"
+      ]
+    },
+    {
+      "key": "SDN-007",
+      "title": "system/core: usuario, boot, locale y nix",
+      "phase": "R2 Núcleo",
+      "labels": [
+        "area/core",
+        "type/feat",
+        "priority/p0",
+        "state/ready"
+      ],
+      "depends_on": [
+        "SDN-006"
+      ],
+      "context": "El monolito mezcla sistema, usuario y Home Manager.",
+      "scope": [
+        "user.nix, boot.nix, locale.nix, nix.nix",
+        "Colección core",
+        "Sin duplicados con HM"
+      ],
+      "acceptance": [
+        "Módulos separados",
+        "Build del toplevel",
+        "stateVersion correcto"
+      ],
+      "tests": [
+        "nix build .#nixosConfigurations.enerbyvm.config.system.build.toplevel"
+      ]
+    },
+    {
+      "key": "SDN-008",
+      "title": "Política de nixpkgs, overlays y unfree",
+      "phase": "R2 Núcleo",
+      "labels": [
+        "area/core",
+        "type/feat",
+        "priority/p0",
+        "state/ready"
+      ],
+      "depends_on": [
+        "SDN-007"
+      ],
+      "context": "Se necesitan paquetes recientes sin arriesgar el sistema y sin allowUnfree global.",
+      "scope": [
+        "stable + unstable sin follows",
+        "Allowlist documentada",
+        "allowUnfreePackages por host"
+      ],
+      "acceptance": [
+        "Dos instancias controladas",
+        "Ningún paquete unfree global",
+        "Kernel y módulos de una instancia"
+      ],
+      "tests": [
+        "nix eval sobre la allowlist"
+      ]
+    },
+    {
+      "key": "SDN-009",
+      "title": "btrfs, swap e hibernación verificada",
+      "phase": "R2 Núcleo",
+      "labels": [
+        "area/storage",
+        "type/feat",
+        "priority/p1",
+        "state/ready"
+      ],
+      "depends_on": [
+        "SDN-006"
+      ],
+      "context": "Swap y resumeDevice existen pero la hibernación nunca se probó ida y vuelta; / monta el top-level sin subvol=.",
+      "scope": [
+        "Subvolúmenes explícitos",
+        "resumeDevice derivado",
+        "GRUB por UUID"
+      ],
+      "acceptance": [
+        "Hibernación ida-vuelta en VM",
+        "Rollback con generaciones",
+        "Sin UUID duplicado"
+      ],
+      "tests": [
+        "systemctl hibernate y resume",
+        "nixos-rebuild build-vm"
+      ]
+    },
+    {
+      "key": "SDN-010",
+      "title": "Hardening de SSH",
+      "phase": "R2 Núcleo",
+      "labels": [
+        "area/core",
+        "type/fix",
+        "priority/p0",
+        "state/ready"
+      ],
+      "depends_on": [
+        "SDN-007"
+      ],
+      "context": "SSH acepta contraseña y no hay claves declaradas.",
+      "scope": [
+        "Solo claves",
+        "PermitRootLogin no",
+        "authorizedKeys",
+        "fail2ban"
+      ],
+      "acceptance": [
+        "Login por clave verificado",
+        "Contraseña desactivada después",
+        "Root sin SSH"
+      ],
+      "tests": [
+        "ssh -o PreferredAuthentications=password ... (debe fallar)"
+      ]
+    },
+    {
+      "key": "SDN-011",
+      "title": "Secretos de sistema y usuario declarativo",
+      "phase": "R6 Secretos",
+      "labels": [
+        "area/secrets",
+        "type/feat",
+        "priority/p0",
+        "state/ready"
+      ],
+      "depends_on": [
+        "SDN-010"
+      ],
+      "context": "La contraseña del usuario es imperativa y no hay gestor de secretos.",
+      "scope": [
+        ".sops.yaml por host",
+        "sops-nix sistema",
+        "hashedPasswordFile"
+      ],
+      "acceptance": [
+        "Secreto descifra en VM",
+        "Modo 0400 por defecto",
+        "Sin claves en el store"
+      ],
+      "tests": [
+        "test de secrets en VM",
+        "sops -d"
+      ]
+    },
+    {
+      "key": "SDN-012",
+      "title": "Home Manager como módulo NixOS",
+      "phase": "R4 Home Manager",
+      "labels": [
+        "area/hm",
+        "type/feat",
+        "priority/p0",
+        "state/ready"
+      ],
+      "depends_on": [
+        "SDN-011"
+      ],
+      "context": "HM está importado por canal y duplica la evaluación de nixpkgs.",
+      "scope": [
+        "useGlobalPkgs",
+        "useUserPackages",
+        "follows nixpkgs",
+        "modules/home"
+      ],
+      "acceptance": [
+        "Un solo switch",
+        "Una sola evaluación de nixpkgs",
+        "Dotfiles declarados"
+      ],
+      "tests": [
+        "nixos-rebuild build-vm"
+      ]
+    },
+    {
+      "key": "SDN-013",
+      "title": "Feature zsh con wrapper nativo",
+      "phase": "R3 Features",
+      "labels": [
+        "area/wrappers",
+        "type/feat",
+        "priority/p0",
+        "state/ready"
+      ],
+      "depends_on": [
+        "SDN-012"
+      ],
+      "context": "zsh está en tres capas con compinit doble.",
+      "scope": [
+        "flake.wrappers.zsh",
+        "packages.<sys>.zsh",
+        "programs.zsh.package = self'"
+      ],
+      "acceptance": [
+        "Wrapper ejecuta",
+        "Un solo compinit",
+        "Sin duplicados de historial"
+      ],
+      "tests": [
+        "checks.wrapper-zsh"
+      ]
+    },
+    {
+      "key": "SDN-014",
+      "title": "Migrar el monolito a features y Home Manager",
+      "phase": "R3 Features",
+      "labels": [
+        "area/hm",
+        "area/hosts",
+        "type/feat",
+        "priority/p1",
+        "state/ready"
+      ],
+      "depends_on": [
+        "SDN-013"
+      ],
+      "context": "configuration.nix todavía contiene paquetes y config de usuario.",
+      "scope": [
+        "Reubicar paquetes por feature",
+        "Sin duplicados NixOS/HM",
+        "COSMIC y servicios conservados"
+      ],
+      "acceptance": [
+        "Paridad funcional con la config anterior",
+        "Diff revisado",
+        "Sin paquetes huérfanos"
+      ],
+      "tests": [
+        "Comparar nix path-info antes/después"
+      ]
+    },
+    {
+      "key": "SDN-015",
+      "title": "COSMIC declarativo y keymap",
+      "phase": "R3 Features",
+      "labels": [
+        "area/hosts",
+        "type/feat",
+        "priority/p1",
+        "state/ready"
+      ],
+      "depends_on": [
+        "SDN-014"
+      ],
+      "context": "COSMIC es el DE elegido; services.xserver.xkb no aplica en Wayland.",
+      "scope": [
+        "COSMIC por host",
+        "Keymap resuelto",
+        "Sin xkb inerte"
+      ],
+      "acceptance": [
+        "Login en COSMIC en VM",
+        "Teclado correcto",
+        "Servidores sin DE"
+      ],
+      "tests": [
+        "build-vm y prueba manual"
+      ]
+    },
+    {
+      "key": "SDN-016",
+      "title": "sops-nix en Home Manager",
+      "phase": "R6 Secretos",
+      "labels": [
+        "area/secrets",
+        "area/hm",
+        "type/feat",
+        "priority/p1",
+        "state/ready"
+      ],
+      "depends_on": [
+        "SDN-012",
+        "SDN-011"
+      ],
+      "context": "Los secretos de usuario necesitan el módulo HM de sops-nix.",
+      "scope": [
+        "Módulo HM de sops",
+        "Secreto de usuario",
+        "Sin claves en el store"
+      ],
+      "acceptance": [
+        "Dotfile secreto instalado",
+        "Rollback limpio"
+      ],
+      "tests": [
+        "test en VM"
+      ]
+    },
+    {
+      "key": "SDN-017",
+      "title": "Checks por host y VM test",
+      "phase": "R5 Host piloto",
+      "labels": [
+        "area/testing",
+        "type/test",
+        "priority/p0",
+        "state/ready"
+      ],
+      "depends_on": [
+        "SDN-015"
+      ],
+      "context": "Un flake grande puede evaluar y romper al arrancar.",
+      "scope": [
+        "Check de build por host",
+        "runNixOSTest de boot y login",
+        "Wrapper smoke"
+      ],
+      "acceptance": [
+        "CI ejecuta checks",
+        "VM arranca y hace login",
+        "Un fallo bloquea la PR"
+      ],
+      "tests": [
+        "nix flake check --all-systems"
+      ]
+    },
+    {
+      "key": "SDN-018",
+      "title": "CI, caché y releases",
+      "phase": "R7 CI y caché",
+      "labels": [
+        "area/ci",
+        "type/ci",
+        "priority/p0",
+        "state/ready"
+      ],
+      "depends_on": [
+        "SDN-017"
+      ],
+      "context": "Sin caché ni CI la matriz de hosts es lenta y opaca.",
+      "scope": [
+        "flake check en CI",
+        "Attic",
+        "Renovate",
+        "release-please"
+      ],
+      "acceptance": [
+        "CI verde",
+        "Build cacheado",
+        "Tag y changelog automáticos"
+      ],
+      "tests": [
+        "nix flake metadata",
+        "gh release list"
+      ]
+    },
+    {
+      "key": "SDN-019",
+      "title": "Despliegue push en LAN (Colmena)",
+      "phase": "R8 Despliegue",
+      "labels": [
+        "area/deploy",
+        "type/feat",
+        "priority/p1",
+        "state/ready"
+      ],
+      "depends_on": [
+        "SDN-018"
+      ],
+      "context": "Los hosts de LAN necesitan despliegue paralelo y controlado.",
+      "scope": [
+        "Colmena",
+        "Deploy a enerbydev y workstation",
+        "Rollback"
+      ],
+      "acceptance": [
+        "Host actualizado",
+        "Rollback probado"
+      ],
+      "tests": [
+        "colmena apply --dry-run"
+      ]
+    },
+    {
+      "key": "SDN-020",
+      "title": "Despliegue pull en cloud/malla (comin)",
+      "phase": "R8 Despliegue",
+      "labels": [
+        "area/deploy",
+        "type/feat",
+        "priority/p1",
+        "state/ready"
+      ],
+      "depends_on": [
+        "SDN-018"
+      ],
+      "context": "El host cloud no tiene SSH entrante.",
+      "scope": [
+        "comin",
+        "Sondeo de git",
+        "Sin SSH entrante"
+      ],
+      "acceptance": [
+        "Host cloud despliega solo",
+        "Commit y lock válidos"
+      ],
+      "tests": [
+        "journalctl -u comin"
+      ]
+    },
+    {
+      "key": "SDN-021",
+      "title": "Notificaciones de despliegue con ntfy",
+      "phase": "R8 Despliegue",
+      "labels": [
+        "area/deploy",
+        "area/observability",
+        "type/feat",
+        "priority/p2",
+        "state/ready"
+      ],
+      "depends_on": [
+        "SDN-019",
+        "SDN-020"
+      ],
+      "context": "No se debe desplegar a ciegas.",
+      "scope": [
+        "ntfy self-hosted",
+        "Notificación push/pull",
+        "Ventana por tag/rama"
+      ],
+      "acceptance": [
+        "Aviso al desplegar",
+        "Ventana documentada"
+      ],
+      "tests": [
+        "ntfy publish/subscribe"
+      ]
+    },
+    {
+      "key": "SDN-022",
+      "title": "Perfil server y observabilidad",
+      "phase": "R9 Servidores",
+      "labels": [
+        "area/hosts",
+        "area/observability",
+        "type/feat",
+        "priority/p1",
+        "state/ready"
+      ],
+      "depends_on": [
+        "SDN-018"
+      ],
+      "context": "Los servidores necesitan base srvos y métricas/logs.",
+      "scope": [
+        "attrs/server",
+        "Prometheus + Grafana + Loki + Alloy",
+        "Retención y backup"
+      ],
+      "acceptance": [
+        "Métricas y logs visibles",
+        "Retención configurada",
+        "Dashboard provisionado"
+      ],
+      "tests": [
+        "curl del exporter",
+        "grafana-cli o API"
+      ]
+    },
+    {
+      "key": "SDN-023",
+      "title": "DNS, TLS y proxy con octoDNS",
+      "phase": "R9 Servidores",
+      "labels": [
+        "area/network",
+        "type/feat",
+        "priority/p1",
+        "state/ready"
+      ],
+      "depends_on": [
+        "SDN-022"
+      ],
+      "context": "Las zonas y los certificados deben ser declarativos.",
+      "scope": [
+        "octoDNS con provider verificado",
+        "Caddy + ACME DNS",
+        "Zona de la malla"
+      ],
+      "acceptance": [
+        "Zona aplicada desde git",
+        "HTTPS válido",
+        "Preview antes de push"
+      ],
+      "tests": [
+        "octodns-sync --dry-run",
+        "curl -I https://..."
+      ]
+    },
+    {
+      "key": "SDN-024",
+      "title": "Malla Zero-Trust con Headscale",
+      "phase": "R10 Malla",
+      "labels": [
+        "area/network",
+        "type/feat",
+        "priority/p1",
+        "state/ready"
+      ],
+      "depends_on": [
+        "SDN-023"
+      ],
+      "context": "Los hosts deben comunicarse sin exponer SSH.",
+      "scope": [
+        "Headscale",
+        "Cliente tailscale en hosts",
+        "Secretos por host"
+      ],
+      "acceptance": [
+        "Dos nodos unidos",
+        "Ping por malla",
+        "Cada host descifra lo suyo"
+      ],
+      "tests": [
+        "tailscale status",
+        "ping por nombre"
+      ]
+    },
+    {
+      "key": "SDN-025",
+      "title": "Impermanence y backups verificados",
+      "phase": "R11 Backups y DR",
+      "labels": [
+        "area/storage",
+        "type/feat",
+        "priority/p0",
+        "state/ready"
+      ],
+      "depends_on": [
+        "SDN-024"
+      ],
+      "context": "Root efímero sin persistencia declarada y backups sin restore probado son falsas garantías.",
+      "scope": [
+        "impermanence por host",
+        "home.persistence",
+        "restic offsite"
+      ],
+      "acceptance": [
+        "Reboot conserva lo declarado",
+        "Snapshot remoto",
+        "Restore con checksums"
+      ],
+      "tests": [
+        "restic check",
+        "test de restore en VM"
+      ]
+    },
+    {
+      "key": "SDN-026",
+      "title": "DR, supply chain y release v1.0",
+      "phase": "R12 Release",
+      "labels": [
+        "area/docs",
+        "area/testing",
+        "type/chore",
+        "priority/p1",
+        "state/ready"
+      ],
+      "depends_on": [
+        "SDN-025"
+      ],
+      "context": "Falta cerrar recuperación, vulnerabilidades y release.",
+      "scope": [
+        "Documento de DR",
+        "Clave age offline",
+        "vulnix + SBOM",
+        "Auditoría de docs"
+      ],
+      "acceptance": [
+        "Simulacro de recuperación",
+        "Sin críticas sin triaje en SBOM",
+        "check-docs verde",
+        "Tag v1.0"
+      ],
+      "tests": [
+        "nix store verify --all",
+        "vulnix",
+        "gh release view v1.0"
+      ]
+    },
+    {
+      "key": "SDN-027",
+      "title": "Provisioning e instalación declarativa",
+      "phase": "R2 Núcleo",
+      "labels": [
+        "area/hosts",
+        "area/storage",
+        "type/feat",
+        "priority/p1",
+        "state/ready"
+      ],
+      "depends_on": [
+        "SDN-017"
+      ],
+      "context": "Los hosts nuevos y la VM deben instalarse de forma reproducible, no a mano.",
+      "scope": [
+        "disko por host",
+        "nixos-anywhere",
+        "nixos-generators para ISO/qcow2/cloud"
+      ],
+      "acceptance": [
+        "Instalación de un host desde cero",
+        "Disco declarativo",
+        "Imagen generada reproducible"
+      ],
+      "tests": [
+        "nixos-anywhere --dry-run",
+        "nix build .#nixosConfigurations.<h>.config.system.build.isoImage"
+      ]
+    },
+    {
+      "key": "SDN-028",
+      "title": "OpenBao: KMS/OIDC de CI y ciclo de vida de claves",
+      "phase": "R9 Servidores",
+      "labels": [
+        "area/secrets",
+        "type/feat",
+        "priority/p1",
+        "state/ready"
+      ],
+      "depends_on": [
+        "SDN-018"
+      ],
+      "context": "ADR-0020 elige OpenBao para OIDC en CI, pero hay que operarlo, sellarlo y respaldarlo.",
+      "scope": [
+        "services.openbao",
+        "Auth JWT/OIDC para GitHub",
+        "Transit engine",
+        "Snapshot y claves offline"
+      ],
+      "acceptance": [
+        "CI se autentica por OIDC",
+        "sops usa Transit",
+        "Backup y restore del estado probado"
+      ],
+      "tests": [
+        "bao status",
+        "github actions oidc token"
+      ]
+    },
+    {
+      "key": "SDN-029",
+      "title": "Secure Boot, TPM2/LUKS y firmware",
+      "phase": "R5 Host piloto",
+      "labels": [
+        "area/hosts",
+        "area/storage",
+        "type/feat",
+        "priority/p1",
+        "state/ready"
+      ],
+      "depends_on": [
+        "SDN-009"
+      ],
+      "context": "OQ-007 decidió lanzaboote; TPM2 y firmware siguen sin runbook.",
+      "scope": [
+        "lanzaboote por host",
+        "systemd-cryptenroll TPM2/FIDO2",
+        "fwupd y microcódigo"
+      ],
+      "acceptance": [
+        "Arranque con Secure Boot",
+        "Desbloqueo LUKS probado",
+        "Recovery key documentada"
+      ],
+      "tests": [
+        "bootctl status",
+        "systemd-cryptenroll --tpm2-device=list"
+      ]
+    },
+    {
+      "key": "SDN-030",
+      "title": "Contenedores y virtualización por servicio",
+      "phase": "R9 Servidores",
+      "labels": [
+        "area/containers",
+        "type/feat",
+        "priority/p2",
+        "state/ready"
+      ],
+      "depends_on": [
+        "SDN-022"
+      ],
+      "context": "OQ-009 decidió oci-containers por defecto, nspawn para sistema y microVM solo con aislamiento fuerte.",
+      "scope": [
+        "Un servicio en oci-containers",
+        "Un servicio en nspawn",
+        "Spike de microVM"
+      ],
+      "acceptance": [
+        "Servicios aislados según criterio",
+        "Datos persistentes documentados",
+        "Rollback por contenedor"
+      ],
+      "tests": [
+        "podman ps",
+        "systemctl status container@..."
+      ]
+    },
+    {
+      "key": "SDN-031",
+      "title": "Remote builders y caché distribuida",
+      "phase": "R7 CI y caché",
+      "labels": [
+        "area/ci",
+        "type/feat",
+        "priority/p2",
+        "state/ready"
+      ],
+      "depends_on": [
+        "SDN-018"
+      ],
+      "context": "La matriz de hosts y la VM pueden tardar demasiado en una sola máquina.",
+      "scope": [
+        "nix.buildMachines",
+        "distributedBuilds",
+        "Claves SSH de builders"
+      ],
+      "acceptance": [
+        "Build remoto funciona",
+        "Misma caché Attic",
+        "Fallback local si el builder cae"
+      ],
+      "tests": [
+        "nix build --builders",
+        "nix store ping --store ssh-ng://..."
+      ]
+    },
+    {
+      "key": "SDN-032",
+      "title": "OpenTofu + terranix y estado remoto",
+      "phase": "R9 Servidores",
+      "labels": [
+        "area/network",
+        "type/feat",
+        "priority/p2",
+        "state/ready"
+      ],
+      "depends_on": [
+        "SDN-018"
+      ],
+      "context": "La infraestructura cloud necesita estado reproducible y credenciales seguras.",
+      "scope": [
+        "terranix genera JSON",
+        "Backend remoto con locking",
+        "Credenciales por sops"
+      ],
+      "acceptance": [
+        "Plan reproducible en CI",
+        "Estado remoto protegido",
+        "Aplicación documentada"
+      ],
+      "tests": [
+        "tofu plan",
+        "tofu state list"
+      ]
+    },
+    {
+      "key": "SDN-033",
+      "title": "Documentación pública y runbooks operativos",
+      "phase": "R0 Fundación",
+      "labels": [
+        "area/docs",
+        "type/docs",
+        "priority/p1",
+        "state/ready"
+      ],
+      "depends_on": [
+        "SDN-001"
+      ],
+      "context": "docs/public está vacío y los runbooks de operación no existen.",
+      "scope": [
+        "README raíz",
+        "Guías de usuario/configuración",
+        "Runbooks: deploy, rollback, DR, rotación"
+      ],
+      "acceptance": [
+        "Publicación completa",
+        "Runbooks probados",
+        "Enlaces sin roto"
+      ],
+      "tests": [
+        "check-docs",
+        "revisión manual"
+      ]
+    },
+    {
+      "key": "SDN-034",
+      "title": "Kernel y módulos out-of-tree",
+      "phase": "R2 Núcleo",
+      "labels": [
+        "area/core",
+        "area/hosts",
+        "type/feat",
+        "priority/p2",
+        "state/ready"
+      ],
+      "depends_on": [
+        "SDN-008"
+      ],
+      "context": "NVIDIA, ZFS y drivers deben venir de la misma instancia de kernel.",
+      "scope": [
+        "Política de kernelPackages",
+        "Módulos out-of-tree",
+        "GPU por host"
+      ],
+      "acceptance": [
+        "Sin mezclar instancias",
+        "Driver funciona en el host que lo necesita",
+        "Documentado por host"
+      ],
+      "tests": [
+        "nix eval boot.kernelPackages",
+        "nvidia-smi / zpool status"
+      ]
+    },
+    {
+      "key": "SDN-035",
+      "title": "Gobernanza de pins y supply chain del flake",
+      "phase": "R7 CI y caché",
+      "labels": [
+        "area/ci",
+        "area/core",
+        "type/feat",
+        "priority/p2",
+        "state/ready"
+      ],
+      "depends_on": [
+        "SDN-018"
+      ],
+      "context": "Un lockfile grande y cambiable es superficie de ataque y deriva.",
+      "scope": [
+        "Política de flake.lock",
+        "Renovate por grupo",
+        "Revisión de inputs nuevos",
+        "Firma de caché"
+      ],
+      "acceptance": [
+        "Sin auto-merge de nixpkgs",
+        "Inputs nuevos revisados",
+        "Caché solo con clave propia"
+      ],
+      "tests": [
+        "nix flake metadata",
+        "git log flake.lock"
+      ]
+    },
+    {
+      "key": "SDN-036",
+      "title": "Observabilidad como código, SLOs y alertas",
+      "phase": "R9 Servidores",
+      "labels": [
+        "area/observability",
+        "type/feat",
+        "priority/p2",
+        "state/ready"
+      ],
+      "depends_on": [
+        "SDN-022"
+      ],
+      "context": "Sin dashboards versionados ni alertas probadas, la observabilidad es decorativa.",
+      "scope": [
+        "Dashboards con grafonnet",
+        "SLOs y alertas",
+        "Dead man's switch",
+        "Retención y backup"
+      ],
+      "acceptance": [
+        "Dashboard provisionado",
+        "Alerta dispara y se recibe",
+        "Retención medida"
+      ],
+      "tests": [
+        "amtool check-config",
+        "curl del exporter"
+      ]
+    }
+  ]
+}
