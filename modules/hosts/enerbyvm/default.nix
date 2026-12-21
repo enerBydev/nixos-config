@@ -3,6 +3,7 @@
     modules = [
       ./_hardware-configuration.nix
       self.nixosModules.enerbyvmSystem
+      self.nixosModules.cosmic
       self.nixosModules.homeManager
       self.nixosModules.core
       self.nixosModules.network
