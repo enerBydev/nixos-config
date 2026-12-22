@@ -1,0 +1,58 @@
+// Política ACL de mínimo privilegio para la malla de QA (#29e).
+//
+// HuJSON: JSON con comentarios y comas finales. Headscale la carga con
+// policy.mode = file y policy.path apuntando a este fichero. Sin política
+// (my.headscale.policyFile = null) Headscale permite todo el tráfico entre
+// nodos (allow-all por defecto).
+//
+// Modelo:
+//   tag:server -> enerbyvm (plano de control y servicios de QA)
+//   tag:client -> resto de nodos de la malla
+// Los tags se asignan con `headscale nodes tag -i <ID> -t tag:server`
+// (el propietario del nodo debe estar listado en tagOwners) o al registrar
+// el nodo con `tailscale up --advertise-tags=tag:client`.
+//
+// Deny por defecto: al existir reglas en "acls", Headscale solo permite lo
+// que casan explícitamente; no hay regla comodín.
+{
+  "tagOwners": {
+    "tag:server": ["enerby@"],
+    "tag:client": ["enerby@"],
+  },
+
+  "acls": [
+    // Clientes -> servidor: solo los puertos de servicios de enerbyvm.
+    // 22 SSH, 3000 Grafana, 8080 Attic, 8081 Headscale,
+    // 9090 Prometheus, 9093 Alertmanager.
+    {
+      "action": "accept",
+      "src": ["tag:client"],
+      "dst": [
+        "tag:server:22",
+        "tag:server:3000",
+        "tag:server:8080",
+        "tag:server:8081",
+        "tag:server:9090",
+        "tag:server:9093",
+      ],
+    },
+
+    // Clientes entre sí: mismo tag, cualquier puerto (malla de trabajo).
+    // Si se necesita mínimo privilegio real entre clientes, sustituir por
+    // reglas por servicio.
+    {
+      "action": "accept",
+      "src": ["tag:client"],
+      "dst": ["tag:client:*"],
+    },
+  ],
+
+  // Sin bloque "ssh": Tailscale SSH no está habilitado en esta malla
+  // (tailscaled no se arranca con --ssh). El puerto 22 de la ACL es SSH
+  // normal sobre la IP de Tailscale. Si se habilita, añadir aquí reglas
+  // con action/src/dst/users y probarlas antes de recargar.
+
+  // Sin "tests": los tests resuelven contra usuarios y nodos vivos; con
+  // nodos aún sin tag harían fallar la recarga. Se añadirán cuando los
+  // nodos existan y estén etiquetados.
+}

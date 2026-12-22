@@ -42,6 +42,18 @@
           /var/lib/headscale.
         '';
       };
+
+      policyFile = lib.mkOption {
+        type = lib.types.nullOr lib.types.path;
+        default = null;
+        example = ./policy.hujson;
+        description = ''
+          Ruta a una política ACL en HuJSON (Headscale 0.29). null (default)
+          significa sin política: Headscale permite todo el tráfico entre
+          nodos (allow-all). Si se define, se configura policy.mode = "file"
+          y policy.path con esta ruta.
+        '';
+      };
     };
 
     config = lib.mkMerge [
@@ -86,6 +98,16 @@
 
         # Cliente en el propio host, nodo de prueba de la malla.
         services.tailscale.enable = true;
+      })
+
+      (lib.mkIf (config.my.headscale.enable && config.my.headscale.policyFile != null) {
+        # Sin política (null) Headscale es allow-all. Con fichero, el modo
+        # "file" hace que se sirva esa política y se deniegue por defecto lo
+        # que no casan las reglas.
+        services.headscale.settings.policy = {
+          mode = "file";
+          path = config.my.headscale.policyFile;
+        };
       })
 
       (lib.mkIf (config.my.headscale.enable && config.my.headscale.tls.enable) {
