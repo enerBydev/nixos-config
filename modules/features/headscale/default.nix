@@ -163,6 +163,17 @@
           requires = [ "headscale-tls.service" ];
           after = [ "headscale-tls.service" ];
         };
+
+        # tailscaled hace el TLS contra Headscale (la CLI solo habla con el
+        # daemon por el socket), así que la CA se configura en el servicio y
+        # no en cada invocación de tailscale. tailscaled corre como root:
+        # puede atravesar el directorio 0700 de headscale y leer ca.crt
+        # (0644). wants+after garantizan que la CA ya existe al arrancar.
+        systemd.services.tailscaled = {
+          environment.SSL_CERT_FILE = "${config.my.headscale.tlsDir}/ca.crt";
+          wants = [ "headscale-tls.service" ];
+          after = [ "headscale-tls.service" ];
+        };
       })
     ];
   };
