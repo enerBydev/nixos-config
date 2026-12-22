@@ -1,6 +1,6 @@
 ---
 status: draft
-version: 0.3.1
+version: 0.4.0
 updated: 2026-12-22
 owner: enerby
 ---
@@ -107,11 +107,16 @@ Datasources provisionados por `services.grafana.provision.datasources`:
 - Prometheus: `http://127.0.0.1:9090` (uid `prometheus`, por defecto).
 - Loki: `http://127.0.0.1:3100` (uid `loki`).
 
-El dashboard mínimo está versionado en
-`modules/features/monitoring/dashboards/node-overview.json` y el provider
-apunta a ese directorio con `allowUiUpdates = false` y
-`disableDeletion = true`. Para cambiarlo: edita el JSON y despliega; lo que se
-edite en la UI no sobrevive al siguiente arranque.
+Los dashboards están versionados en
+`modules/features/monitoring/dashboards/` y el provider apunta a ese
+directorio con `allowUiUpdates = false` y `disableDeletion = true`:
+
+- `node-overview.json`: CPU y memoria disponible del host.
+- `slo-overview.json`: disponibilidad de las sondas por target en las
+  ventanas 5m, 1h y 6h (ver «SLOs y burn rate»).
+
+Para cambiarlos: edita el JSON y despliega; lo que se edite en la UI no
+sobrevive al siguiente arranque.
 
 ## Alertas y ntfy
 
@@ -243,6 +248,40 @@ nix build .#checks.x86_64-linux.vm-enerbyvm.driver
 Si el test falla en el tramo de ntfy, revisa dentro de la VM
 `journalctl -u alertmanager-ntfy` y `journalctl -u ntfy-sh`.
 
+## SLOs y burn rate
+
+El SLO de disponibilidad se mide sobre las sondas blackbox: `probe_success`
+vale 1 si el probe HTTP responde 2xx y 0 si falla. Las recording rules no
+agregan, así que conservan `instance` (la URL sondeada) y el ratio es por
+target:
+
+| Record | Expresión | Ventana |
+|---|---|---|
+| `slo:probe_availability:ratio_5m` | `avg_over_time(probe_success{job=~"blackbox.*"}[5m])` | 5m |
+| `slo:probe_availability:ratio_1h` | `avg_over_time(probe_success{job=~"blackbox.*"}[1h])` | 1h |
+| `slo:probe_availability:ratio_6h` | `avg_over_time(probe_success{job=~"blackbox.*"}[6h])` | 6h |
+
+Sobre esos ratios hay dos alertas de burn rate (labels `severity` y
+`slo: probe_availability`; la descripción incluye `instance` y el valor):
+
+| Alerta | Expresión | `for` | Severidad |
+|---|---|---|---|
+| `SloFastBurn` | `slo:probe_availability:ratio_1h < 0.99` | 5m | critical |
+| `SloSlowBurn` | `slo:probe_availability:ratio_6h < 0.995` | 30m | warning |
+
+`SloFastBurn` avisa de que se agota rápido el presupuesto de error
+(>= 1% de fallos en 1h); `SloSlowBurn` detecta una degradación sostenida
+(>= 0.5% en 6h). Si un target desaparece de la configuración su serie
+caduca y la regla deja de evaluarse; la caída del blackbox exporter la
+cubre `InstanceDown`.
+
+El dashboard `slo-overview.json` pinta los tres ratios por target, con el
+umbral del SLO marcado en cada panel. Consulta rápida:
+
+```promql
+slo:probe_availability:ratio_1h < 0.99
+```
+
 ## Retención
 
 - Prometheus: `services.prometheus.retentionTime = "30d"` (no hay
@@ -350,6 +389,8 @@ Si Loki no recibe logs, revisa que el usuario de Alloy pueda leer el journal
 - [Hoy] sondas HTTP con blackbox exporter para Grafana, Attic y Headscale
   en jobs separados (`blackbox` y `blackbox-insecure`); la de Headscale
   desactiva la verificación TLS solo en QA.
+- [Hoy] SLO de disponibilidad por target: recording rules 5m/1h/6h y burn
+  rate (`SloFastBurn`, `SloSlowBurn`), con dashboard `slo-overview.json`.
 - [Previsto, no probado] servidor real en `enerbyservice`.
 - [Hoy] ntfy exige token: en producción lo instala sops; el VM test
   usa un token QA fijo. Retención de 24h.
