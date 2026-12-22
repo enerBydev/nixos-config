@@ -9,6 +9,7 @@ name: flake-check
 #   - eval: solo evalúa el flake (--no-build), sin construir nada.
 #   - build: construye únicamente el toplevel del sistema enerbyvm.
 #   - vm-test: job aparte, manual, en runner self-hosted con KVM.
+#   - pins: valida flake.lock (política en docs/internal/04-planning/pin-policy.md).
 
 on:
   push:
@@ -24,6 +25,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  pins:
+    name: pins flake.lock
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verificar política de pins
+        run: bash tools/check-pins.sh
+
   eval:
     name: eval flake
     runs-on: ubuntu-latest
