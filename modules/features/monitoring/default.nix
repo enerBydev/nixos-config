@@ -232,6 +232,43 @@
                   # no tiene habilitado el colector systemd, así que no existe
                   # node_systemd_unit_state para grafana-backup.service. El
                   # backup se verifica en el VM test y con systemctl status.
+
+              # SLO de disponibilidad de las sondas HTTP (#41). Las recording
+              # rules no agregan: conservan los labels del probe (instance es
+              # la URL sondeada), así que el ratio y el burn rate son por
+              # target. Va como grupo dentro del mismo YAML: el módulo
+              # concatena services.prometheus.rules en un solo fichero y un
+              # segundo documento con `groups:` sería una clave duplicada.
+              - name: slo
+                rules:
+                  - record: slo:probe_availability:ratio_5m
+                    expr: avg_over_time(probe_success{job=~"blackbox.*"}[5m])
+                  - record: slo:probe_availability:ratio_1h
+                    expr: avg_over_time(probe_success{job=~"blackbox.*"}[1h])
+                  - record: slo:probe_availability:ratio_6h
+                    expr: avg_over_time(probe_success{job=~"blackbox.*"}[6h])
+
+                  # Burn rate: fast agota el presupuesto de error (1% en 1h),
+                  # slow detecta degradación sostenida (0.5% en 6h). Ambos
+                  # objetivos dejan margen sobre el ratio 1.0 de un probe sano.
+                  - alert: SloFastBurn
+                    expr: slo:probe_availability:ratio_1h < 0.99
+                    for: 5m
+                    labels:
+                      severity: critical
+                      slo: probe_availability
+                    annotations:
+                      summary: "Fast burn del SLO de disponibilidad: {{ $labels.instance }}"
+                      description: "La disponibilidad de {{ $labels.instance }} en 1h es {{ $value }} (objetivo >= 0.99)."
+                  - alert: SloSlowBurn
+                    expr: slo:probe_availability:ratio_6h < 0.995
+                    for: 30m
+                    labels:
+                      severity: warning
+                      slo: probe_availability
+                    annotations:
+                      summary: "Slow burn del SLO de disponibilidad: {{ $labels.instance }}"
+                      description: "La disponibilidad de {{ $labels.instance }} en 6h es {{ $value }} (objetivo >= 0.995)."
           ''
         ];
 
