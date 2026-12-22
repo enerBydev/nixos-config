@@ -22,9 +22,12 @@
         services.grafana.settings.security.admin_password = lib.mkForce "qa-admin-password";
         services.grafana.settings.security.secret_key = lib.mkForce "qa-secret-key";
 
-        # QA: el host no trae sqlite3 en PATH; lo añadimos solo al nodo de
-        # test para poder verificar la integridad del snapshot del backup.
-        environment.systemPackages = [ pkgs.sqlite ];
+        # QA: el host no trae sqlite3 ni restic en PATH; los añadimos solo al
+        # nodo de test para verificar el snapshot de Grafana y el restore restic.
+        environment.systemPackages = [
+          pkgs.sqlite
+          pkgs.restic
+        ];
       };
 
       testScript = ''
@@ -55,6 +58,26 @@
         # Integridad del snapshot si la VM trae sqlite3 en PATH.
         if machine.succeed("command -v sqlite3 || true").strip():
             machine.succeed(f"sqlite3 {snapshot} 'PRAGMA integrity_check;' | grep -qx ok")
+
+        # Backup restic (#30): timer programado, job ejecutado con éxito y
+        # restore verificado por sha256 del archivo de prueba.
+        machine.wait_for_unit("restic-backups-daily.timer")
+        machine.succeed("systemctl start restic-backups-daily")
+        machine.succeed(
+            "restic -r /var/backup/restic-qa --password-file /var/lib/restic/qa-password snapshots"
+        )
+
+        expected = machine.succeed(
+            "sha256sum /var/lib/backup-test/known.txt | cut -d' ' -f1"
+        ).strip()
+        machine.succeed("rm -rf /tmp/restore && mkdir -p /tmp/restore")
+        machine.succeed(
+            "restic -r /var/backup/restic-qa --password-file /var/lib/restic/qa-password restore latest --target /tmp/restore"
+        )
+        restored = machine.succeed(
+            "sha256sum /tmp/restore/var/lib/backup-test/known.txt | cut -d' ' -f1"
+        ).strip()
+        assert expected == restored, f"sha256 distinto tras el restore: {expected} != {restored}"
 
         machine.succeed("systemctl is-system-running --wait")
       '';
