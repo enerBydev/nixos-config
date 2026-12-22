@@ -68,15 +68,37 @@ sha256sum /var/lib/backup-test/known.txt /tmp/restore/var/lib/backup-test/known.
 No restaura `/nix`: eso se reconstruye desde el repo git y `flake.lock`
 (ver [disaster recovery](disaster-recovery.md)).
 
+## Backup de Grafana
+
+`modules/features/monitoring/backup.nix` define `grafana-backup.service`
+(oneshot) y su timer diario: un snapshot SQLite consistente de la base de
+Grafana en `/var/backup/grafana/grafana-<fecha>.db`, con retención de 7 días.
+
+Ese directorio está en `my.backup.restic.paths` de `enerbyvm`, así que restic
+lo copia al repositorio: el backup de Grafana no queda solo en el disco local.
+El orden entre unidades está garantizado porque
+`restic-backups-daily.service` declara `wants` + `after` sobre
+`grafana-backup.service`: restic arranca el backup de Grafana si no corrió y
+espera a que termine antes de copiar.
+
+Para verificar el orden en un sistema desplegado:
+
+```bash
+systemctl show restic-backups-daily -p After -p Wants | grep grafana-backup
+```
+
 ## Test de restore (QA)
 
 `modules/checks/vm-tests.nix` crea `/var/lib/backup-test/known.txt` (contenido
 `contenido-de-prueba-qa`) y lo incluye en `paths`. El test:
 
-1. espera el timer `restic-backups-daily.timer`,
+1. espera el timer `restic-backups-daily.timer` y comprueba que el servicio se
+   ordena tras `grafana-backup.service`,
 2. ejecuta `systemctl start restic-backups-daily`,
 3. lista los snapshots,
-4. restaura a `/tmp/restore` y compara el `sha256` con el original.
+4. restaura a `/tmp/restore` y compara el `sha256` con el original,
+5. comprueba que el snapshot `grafana-*.db` también se restauró y que
+   `PRAGMA integrity_check` devuelve `ok` (SQLite válido).
 
 ```bash
 nix build .#checks.x86_64-linux.vm-enerbyvm.driver
