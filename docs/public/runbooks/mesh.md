@@ -1,6 +1,6 @@
 ---
 status: draft
-version: 0.2.0
+version: 0.3.0
 updated: 2026-12-22
 owner: enerby
 ---
@@ -11,16 +11,20 @@ owner: enerby
 > el sistema de la VM construye (`nix flake check --all-systems --no-build` y
 > `nix build` del VM), pero Headscale y el cliente Tailscale **no se han
 > arrancado ni probado todavía**: `tailscale up`, MagicDNS, DERP y la unión de
-> un segundo nodo por LAN no están ejercitados. Este documento describe el
-> procedimiento posterior al despliegue, no un resultado ya verificado.
+> un segundo nodo por LAN no están ejercitados. El TLS autofirmado (#29c)
+> tampoco: solo se ha verificado por evaluación y construcción. Este documento
+> describe el procedimiento posterior al despliegue, no un resultado ya
+> verificado.
 
 ## Alcance
 
 Servidor Headscale y cliente Tailscale en el **mismo host** (`enerbyvm`, QA),
 que actúa como primer nodo y plano de control. Desde #29b Headscale escucha
 también en la LAN de la VM (`192.168.122.211:8081`) para que otros nodos del
-segmento `192.168.122.0/24` puedan unirse. Sigue siendo QA: HTTP sin TLS y sin
-servidor de producción.
+segmento `192.168.122.0/24` puedan unirse. Desde #29c sirve **HTTPS con una CA
+autofirmada local**: ACME necesita el token de Cloudflare y está bloqueado. La
+CA es local de QA, **no una CA pública**, y sigue sin ser un servidor de
+producción.
 
 ## Componentes y puertos
 
@@ -29,7 +33,8 @@ métricas, gRPC y el socket de la CLI siguen en loopback.
 
 | Servicio | Dirección | Función | Estado |
 |---|---|---|---|
-| Headscale | `0.0.0.0:8081` (TCP 8081 abierto) | API de control, registro de nodos | `/var/lib/headscale` |
+| Headscale | `0.0.0.0:8081` (TCP 8081 abierto, HTTPS) | API de control, registro de nodos | `/var/lib/headscale` |
+| headscale-tls | oneshot, antes de Headscale | Genera la CA local y el cert de servidor | `/var/lib/headscale/tls` |
 | Headscale métricas | `127.0.0.1:9091` | `/metrics` y `/debug` | — |
 | Headscale gRPC | `127.0.0.1:50443` | API remota de la CLI | — |
 | Headscale CLI | `/run/headscale/headscale.sock` | Socket local (grupo `headscale`) | — |
@@ -43,22 +48,27 @@ puertos, así que el módulo fija `port = 8081` y
 `127.0.0.1:50443` porque el default de la CLI es `:50443` (todas las
 interfaces).
 
-Estado persistente: `/var/lib/headscale` (SQLite `db.sqlite`, clave Noise y
-clave DERP) y `/var/lib/tailscale`. Ambos están en la lista de
-`environment.persistence."/persist"` de `enerbyvm`; sin eso se perderían
-nodos y claves en cada arranque.
+Estado persistente: `/var/lib/headscale` (SQLite `db.sqlite`, clave Noise,
+clave DERP y, desde #29c, `tls/`) y `/var/lib/tailscale`. Ambos están en la
+lista de `environment.persistence."/persist"` de `enerbyvm`; sin eso se
+perderían nodos, claves y la CA en cada arranque.
 
-## Configuración (verificada)
+## Configuración (verificada por evaluación)
 
 `modules/features/headscale/default.nix` activa `services.headscale` y
 `services.tailscale` con `my.headscale.enable` (default `false`). El módulo
-expone `my.headscale.address` y `my.headscale.serverUrl`, con default
-loopback; `enerbyvm` (QA) los abre a la LAN:
+expone `my.headscale.address`, `my.headscale.serverUrl`,
+`my.headscale.tls.enable` (default `false`) y `my.headscale.tlsDir`
+(default `/var/lib/headscale/tls`). `enerbyvm` (QA) los abre a la LAN y
+activa TLS:
 
 | Opción | Default del módulo | `enerbyvm` (QA) |
 |---|---|---|
 | `listen_addr` (`address:8081`) | `127.0.0.1:8081` | `0.0.0.0:8081` |
-| `server_url` | `http://127.0.0.1:8081` | `http://192.168.122.211:8081` |
+| `server_url` | `http://127.0.0.1:8081` | `https://192.168.122.211:8081` |
+| `my.headscale.tls.enable` | `false` | `true` |
+| `my.headscale.tlsDir` | `/var/lib/headscale/tls` | igual |
+| `settings.tls_cert_path` / `tls_key_path` | — (null) | `<tlsDir>/server.crt` / `server.key` |
 | `networking.firewall.allowedTCPPorts` | — | `[ 22 8081 ]` (8081 explícito) |
 | `prefixes.v4` / `v6` | `100.64.0.0/10` / `fd7a:115c:a1e0::/48` | igual |
 | `dns.magic_dns` | `true` | igual |
@@ -67,9 +77,66 @@ loopback; `enerbyvm` (QA) los abre a la LAN:
 | `policy.mode` | `file` sin ruta = allow-all (sin ACL todavía) | igual |
 
 `ip_prefixes` **ya no existe** en Headscale 0.29: el nombre real es
-`prefixes.v4`/`prefixes.v6`. El **DERP embebido no aplica**: Headscale exige
-`server_url` con `https` para servirlo y aquí es `http`. Se conserva el mapa
-DERP público por defecto, que requiere internet.
+`prefixes.v4`/`prefixes.v6`.
+
+**TLS autofirmado (#29c).** `headscale-tls.service` es un oneshot con
+`RemainAfterExit` que Headscale requiere y tras el que arranca. Si no existen,
+genera con openssl una CA propia (`ca.crt`/`ca.key`) y un certificado de
+servidor firmado por ella (`server.crt`/`server.key`), idempotente (si ya
+existen no los toca) y **sin red**: no depende de ACME ni de internet, así que
+puede generarlos en la activación. SAN: `IP:192.168.122.211`, `IP:127.0.0.1`,
+`DNS:enerbyvm.mesh`, `DNS:localhost`. Las claves quedan en disco con modo
+0600 (la del servidor es del usuario `headscale`; la de la CA, solo root),
+nunca en el store de Nix.
+
+**DERP.** El DERP embebido no está habilitado: con `server_url` http Headscale
+no lo sirve (config-example.yaml, 0.29.8). Con el TLS autofirmado de #29c ya
+sería posible, pero queda pendiente. Se conserva el mapa DERP público por
+defecto (requiere internet).
+
+## Confiar en la CA local (clientes)
+
+Headscale presenta un certificado firmado por la CA que se crea en la VM. Su
+parte pública está en `/var/lib/headscale/tls/ca.crt` (0644; la clave privada
+`ca.key` es 0600 de root). Ningún cliente confía en ella por defecto y hay que
+distribuirla a mano. **Es una CA local de QA: no instalarla en sistemas de
+producción ni usarla con datos reales.**
+
+1. **Copiar la CA** desde `enerbyvm` al cliente (solo el certificado):
+
+   ```bash
+   # en enerbyvm
+   sudo cat /var/lib/headscale/tls/ca.crt
+   # guardar la salida como headscale-qa-ca.crt en el cliente
+   ```
+
+2. **Cliente userspace** (Tailscale y curl son Go/OpenSSL y respetan
+   `SSL_CERT_FILE`):
+
+   ```bash
+   curl --cacert headscale-qa-ca.crt https://192.168.122.211:8081/health
+   sudo env SSL_CERT_FILE=/ruta/headscale-qa-ca.crt \
+     tailscale up --login-server https://192.168.122.211:8081
+   ```
+
+3. **NixOS** con `security.pki.certificateFiles`: copiar el PEM a una ruta
+   del cliente fuera del store (p. ej. `/etc/headscale-qa-ca.crt`) y añadirla:
+
+   ```nix
+   security.pki.certificateFiles = [ /etc/headscale-qa-ca.crt ];
+   ```
+
+   El bundle de CA se genera en **tiempo de construcción**: el fichero debe
+   existir en la máquina que construye (Nix lo copia al store), no solo en el
+   cliente en runtime. Si no se quiere reconstruir, usar `SSL_CERT_FILE`.
+
+4. **Verificar** la cadena y el nombre:
+
+   ```bash
+   openssl s_client -connect 192.168.122.211:8081 \
+     -CAfile headscale-qa-ca.crt </dev/null 2>/dev/null | grep -E 'Verify return code|subject='
+   # esperado: subject=CN = enerbyvm.mesh y Verify return code: 0 (ok)
+   ```
 
 ## Procedimiento posterior al despliegue
 
@@ -82,9 +149,9 @@ DERP público por defecto, que requiere internet.
 2. **Comprobar el servidor:**
 
    ```bash
-   systemctl status headscale
+   systemctl status headscale headscale-tls
    sudo headscale health
-   curl -sf http://192.168.122.211:8081/health
+   curl -sf --cacert /var/lib/headscale/tls/ca.crt https://192.168.122.211:8081/health
    ss -ltn | grep -E ':(8081|9091|50443) '
    ```
 
@@ -107,16 +174,17 @@ DERP público por defecto, que requiere internet.
 5. **Conectar el cliente** con la clave del paso anterior:
 
    ```bash
-   sudo tailscale up --login-server http://192.168.122.211:8081 --auth-key <KEY>
+   sudo env SSL_CERT_FILE=/var/lib/headscale/tls/ca.crt \
+     tailscale up --login-server https://192.168.122.211:8081 --auth-key <KEY>
    ```
 
-   Sin preauth key: `sudo tailscale up --login-server http://192.168.122.211:8081`
+   Sin preauth key: `tailscale up --login-server https://192.168.122.211:8081`
    imprime un identificador de autenticación y se aprueba con
    `sudo headscale auth register --auth-id <ID> --user enerby`
    (`headscale nodes register` está deprecado en 0.29).
    Añadir `--accept-dns` solo si se quiere probar MagicDNS en este host.
-   Si el nodo ya estaba unido contra `127.0.0.1`, hay que relogarlo
-   (`sudo tailscale logout` y repetir `tailscale up` con la URL de LAN).
+   Si el nodo ya estaba unido contra `http://` o `127.0.0.1`, hay que relogarlo
+   (`sudo tailscale logout` y repetir `tailscale up` con la URL https).
 
 6. **Verificar la malla:**
 
@@ -129,16 +197,17 @@ DERP público por defecto, que requiere internet.
 ## Unir un segundo nodo por LAN
 
 Requisitos: el segundo nodo está en `192.168.122.0/24`, tiene Tailscale
-instalado y no usa una cuenta de Tailscale Cloud.
+instalado, no usa una cuenta de Tailscale Cloud y **confía en la CA local**
+(sección anterior).
 
 1. **Comprobar alcance** desde el segundo nodo:
 
    ```bash
-   curl -sf http://192.168.122.211:8081/health && echo ok
+   curl -sf --cacert headscale-qa-ca.crt https://192.168.122.211:8081/health && echo ok
    ```
 
-   Si falla, revisar que `enerbyvm` esté encendida y que el firewall tenga el
-   TCP 8081:
+   Si falla por certificado, falta la CA; si falla la conexión, revisar que
+   `enerbyvm` esté encendida y que el firewall tenga el TCP 8081:
    `nix eval --json .#nixosConfigurations.enerbyvm.config.networking.firewall.allowedTCPPorts`.
 
 2. **Crear la preauth key** en `enerbyvm` (mismo procedimiento del paso 4;
@@ -151,7 +220,8 @@ instalado y no usa una cuenta de Tailscale Cloud.
 3. **Unir el nodo** (en el segundo nodo):
 
    ```bash
-   sudo tailscale up --login-server http://192.168.122.211:8081 --auth-key <KEY>
+   sudo env SSL_CERT_FILE=/ruta/headscale-qa-ca.crt \
+     tailscale up --login-server https://192.168.122.211:8081 --auth-key <KEY>
    ```
 
    Sin clave, se aprueba desde `enerbyvm` con
@@ -173,31 +243,39 @@ instalado y no usa una cuenta de Tailscale Cloud.
    La conexión directa usa UDP 41641 saliente; no hace falta abrirlo en el
    firewall. Si la red lo bloquea, Tailscale cae al DERP público (internet).
 
-> **Advertencia (QA):** este servidor es **HTTP sin TLS**. La preauth key, el
-> tráfico de control y los metadatos de la malla viajan en claro por la LAN.
-> Usarlo solo en el segmento de confianza `192.168.122.0/24`, con claves
-> efímeras y nunca con datos reales. Antes de salir de la LAN hace falta TLS
-> (reverse proxy + certificado) o exponer Headscale por HTTPS.
+> **Advertencia (QA):** la CA y el certificado son locales de la VM. Instalar
+> `ca.crt` en un cliente hace que ese cliente confíe en `enerbyvm` para
+> cualquier nombre que la CA firme: usarlo solo en el segmento de confianza
+> `192.168.122.0/24`, con claves efímeras y nunca con datos reales. El TLS
+> protege el tránsito, pero no convierte esto en un servicio de producción.
 
 ## Pendiente / no probado
 
-- Arranque real de `headscale.service` y `tailscaled.service` en la VM
-  (el smoke test no los comprueba).
+- Arranque real de `headscale.service`, `headscale-tls.service` y
+  `tailscaled.service` en la VM (el smoke test no los comprueba).
+- TLS autofirmado (#29c): generación en la activación, confianza de la CA en
+  clientes y unión por `https://` (solo evaluación y build).
+- ACME/Let's Encrypt: bloqueado por el token de Cloudflare.
+- Renovación del certificado de servidor (825 días): hoy es manual.
 - `tailscale up` contra este servidor, registro del nodo y `tailscale ping`.
 - Unión de un **segundo nodo por LAN** y resolución entre nodos.
 - MagicDNS: resolución `<host>.enerbyvm.mesh` con `--accept-dns`
   (aquí `override_local_dns = false`).
 - DERP público (necesita internet) y cualquier nodo fuera de la LAN.
 - ACL/policy: ahora es allow-all; no hay política zero-trust real escrita.
-- TLS: sin certificado; el control es HTTP en loopback y en la LAN.
 
 ## Riesgos
 
 - Una actualización de Headscale puede migrar el SQLite sin vuelta atrás:
   backup de `/var/lib/headscale` antes de desplegar.
-- Sin DERP propio ni TLS, la conexión depende de internet para el relay
-  público; en local solo funcionan las conexiones directas.
-- El puerto 8081 queda expuesto a toda la LAN: el registro exige preauth key
-  o aprobación, pero sin TLS una clave puede interceptarse. No abrirlo fuera
-  del segmento de QA.
+- CA local: quien confíe en ella acepta cualquier certificado que firme, y la
+  clave privada vive en la VM (0600 root). No distribuirla fuera del QA.
+- Si se pierde o no se persiste `/var/lib/headscale/tls`, se regenera la CA y
+  los clientes que confiaban en la anterior dejan de conectar hasta
+  redistribuirla.
+- Sin DERP propio, la conexión depende de internet para el relay público; en
+  local solo funcionan las conexiones directas.
+- El puerto 8081 queda expuesto a toda la LAN: ahora es HTTPS, pero el
+  registro sigue exigiendo preauth key o aprobación. No abrirlo fuera del
+  segmento de QA.
 - La clave de preauth es un secreto efímero: no dejarla en el historial.
