@@ -31,6 +31,10 @@
     # probarlo en la VM. El servidor real (enerbyservice) aún no existe.
     my.monitoring.enable = true;
 
+    # QA: la sonda HTTPS de Headscale no puede validar su certificado (CA
+    # local autofirmada, #29c). Nunca activar esto fuera de la VM.
+    my.monitoring.blackbox.insecureSkipVerify = true;
+
     # Backup restic de QA (#30): repositorio local y contraseña fija de QA
     # creada por tmpfiles. Nunca usar esta contraseña fuera de la VM.
     my.backup.restic = {
