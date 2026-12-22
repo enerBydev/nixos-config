@@ -1,6 +1,6 @@
 ---
 status: draft
-version: 0.2.0
+version: 0.3.0
 updated: 2026-12-21
 owner: enerby
 ---
@@ -127,6 +127,49 @@ curl -d "prueba de ntfy" http://127.0.0.1:2586/enerbyvm-qa-alerts
 Alerta en curso: `http://127.0.0.1:9090/alerts`; silencios y estado:
 `http://127.0.0.1:9093`.
 
+### Camino de alerta probado de extremo a extremo
+
+El VM test `vm-enerbyvm` ya no solo comprueba que las unidades arrancan:
+recorre alerta -> Alertmanager -> puente -> ntfy (issue #27h). Con
+`prometheus-node-exporter.service`, `alertmanager.service`,
+`alertmanager-ntfy.service` y `ntfy-sh.service` arriba:
+
+1. Espera `up{job="prometheus.scrape.node"} == 1` (la serie la escribe
+   Alloy) para no confundir un `up == 0` inicial con una caída real.
+2. Para `prometheus-node-exporter.service`.
+3. Espera que `http://127.0.0.1:9093/api/v2/alerts` liste la alerta
+   `QAAlertPathTest`.
+4. Lee el cache del topic QA con
+   `curl -s 'http://127.0.0.1:2586/enerbyvm-qa-alerts/json?poll=1'`
+   (poll no consume) y comprueba `"priority":4`, el tag `red_circle` y el
+   título tomado de la anotación `summary`.
+5. Rearranca node exporter y espera que desaparezca
+   `ALERTS{alertname="QAAlertPathTest"}` en Prometheus.
+
+Ajustes y límites solo de QA, documentados aquí y no aplicados en
+producción:
+
+- La regla `QAAlertPathTest` usa `for: 30s` y la misma expresión que
+  `NodeExporterDown` (`up{job="prometheus.scrape.node"} == 0`). Las reglas
+  reales usan `for: 5m`; esperarlas alargaría el test sin probar más
+  camino.
+- El push de resolución (`Resolved: ...`, `send_resolved = true`) no se
+  espera en el test: Alertmanager respeta `group_interval` (5m en
+  producción) antes de notificarlo. Sí se comprueba que la alerta deja de
+  evaluarse en Prometheus. Si necesitas verlo ya:
+  `curl -s 'http://127.0.0.1:2586/enerbyvm-qa-alerts/json?poll=1'` unos
+  minutos después.
+
+Reproducirlo:
+
+```bash
+nix build .#checks.x86_64-linux.vm-enerbyvm.driver
+./result/bin/nixos-test-driver -o /tmp/vm-alert-out
+```
+
+Si el test falla en el tramo de ntfy, revisa dentro de la VM
+`journalctl -u alertmanager-ntfy` y `journalctl -u ntfy-sh`.
+
 ## Retención
 
 - Prometheus: `services.prometheus.retentionTime = "30d"`.
@@ -224,5 +267,7 @@ Si Loki no recibe logs, revisa que el usuario de Alloy pueda leer el journal
 - [Hoy] `my.monitoring.enable = true` solo en `enerbyvm`, como QA.
 - [Hoy] datasources provisionados, dashboard mínimo versionado,
   Alertmanager + ntfy y backup local de Grafana.
+- [Hoy] camino alerta -> Alertmanager -> ntfy probado en el VM test
+  `vm-enerbyvm`, incluida la resolución.
 - [Previsto, no probado] servidor real en `enerbyservice`.
 - Pendiente: dashboards con grafonnet, auth en ntfy y backup fuera del host.
