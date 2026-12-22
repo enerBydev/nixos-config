@@ -62,6 +62,11 @@
         # Backup restic (#30): timer programado, job ejecutado con éxito y
         # restore verificado por sha256 del archivo de prueba.
         machine.wait_for_unit("restic-backups-daily.timer")
+        # La copia de restic incluye /var/backup/grafana y debe ordenarse tras
+        # el backup de Grafana (nombres reales de unidad).
+        machine.succeed(
+            "systemctl show restic-backups-daily -p After -p Wants | grep -q grafana-backup.service"
+        )
         machine.succeed("systemctl start restic-backups-daily")
         machine.succeed(
             "restic -r /var/backup/restic-qa --password-file /var/lib/restic/qa-password snapshots"
@@ -78,6 +83,16 @@
             "sha256sum /tmp/restore/var/lib/backup-test/known.txt | cut -d' ' -f1"
         ).strip()
         assert expected == restored, f"sha256 distinto tras el restore: {expected} != {restored}"
+
+        # El snapshot de Grafana viaja en la misma copia: tras el restore debe
+        # estar presente y ser una base SQLite íntegra.
+        restored_grafana = machine.succeed(
+            "ls /tmp/restore/var/backup/grafana/grafana-*.db"
+        ).strip()
+        machine.succeed(f"test -s {restored_grafana}")
+        machine.succeed(
+            f"sqlite3 {restored_grafana} 'PRAGMA integrity_check;' | grep -qx ok"
+        )
 
         machine.succeed("systemctl is-system-running --wait")
       '';

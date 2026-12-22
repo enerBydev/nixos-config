@@ -31,7 +31,18 @@
       enable = true;
       repository = "/var/backup/restic-qa";
       passwordFile = "/var/lib/restic/qa-password";
-      paths = [ "/var/lib/backup-test" ];
+      # El snapshot de Grafana viaja en la misma copia restic que los datos
+      # de prueba: el backup local de Grafana ya no queda solo en el disco.
+      paths = [ "/var/lib/backup-test" "/var/backup/grafana" ];
+    };
+
+    # Orden entre unidades reales (verificado con nix eval):
+    # restic-backups-daily.service copia /var/backup/grafana, así que debe
+    # ejecutarse después de grafana-backup.service. `wants` arranca el backup
+    # de Grafana si aún no corrió; `after` espera a que termine.
+    systemd.services.restic-backups-daily = {
+      wants = [ "grafana-backup.service" ];
+      after = [ "grafana-backup.service" ];
     };
 
     # Impermanence deshabilitado: la VM no tiene un subvolumen /persist.
