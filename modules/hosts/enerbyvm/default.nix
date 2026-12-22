@@ -6,6 +6,7 @@
       enerbyvmSystem
       homeManager
       core
+      kernel
       network
       cache
       atticd

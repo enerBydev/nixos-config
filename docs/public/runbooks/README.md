@@ -29,6 +29,7 @@ antes el host y el dispositivo.
 | [Secret rotation](secret-rotation.md) | Rotar valores o recipients de sops. | Descifrado [Hoy]; rotación [Previsto] |
 | [Key custody](key-custody.md) | Custodiar, respaldar, restaurar y revocar claves age. | [Previsto, no probado] |
 | [Backup](backup.md) | Backup restic, retención, restore verificado e impermanencia. | QA en enerbyvm [Hoy]; offsite previsto |
+| [Kernel](kernel.md) | Elegir kernel por host y añadir módulos out-of-tree de la misma instancia. | enerbyvm con defaults [Hoy] |
 | [Binary cache](binary-cache.md) | Desplegar Attic, generar claves y tokens, retención y GC. | [Previsto, no desplegado] |
 | [Install host](install-host.md) | Instalar o reinstalar una máquina. | Manual [Hoy]; nixos-anywhere + disko previsto |
 | [Observability](observability.md) | Métricas, logs, dashboards y backup de Grafana. | QA en enerbyvm [Hoy]; servidor real previsto |
