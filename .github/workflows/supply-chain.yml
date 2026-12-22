@@ -1,0 +1,38 @@
+name: supply-chain
+
+# SBOM y escaneo de vulnerabilidades del cierre de enerbyvm.
+# Es un job periódico, no un gate de PR: vulnix necesita la base NVD y sus
+# resultados son un reporte, no un bloqueo. Los artefactos quedan subidos.
+
+on:
+  schedule:
+    # Semanal: lunes 04:00 UTC.
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supply-chain
+  cancel-in-progress: false
+
+jobs:
+  supply-chain:
+    name: SBOM + vulnix (enerbyvm)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@v23
+      - name: Generate SBOM and vulnerability report
+        run: ./tools/supply-chain.sh enerbyvm
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: supply-chain-enerbyvm-${{ github.run_id }}
+          path: supply-chain-out/enerbyvm/
+          if-no-files-found: warn
+          retention-days: 30
