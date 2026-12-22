@@ -1,7 +1,7 @@
 ---
 status: draft
 version: 0.1.0
-updated: 2026-12-21
+updated: 2026-12-22
 owner: enerby
 ---
 
@@ -112,7 +112,7 @@ Necesita `/dev/kvm` accesible por el usuario.
 `modules/system/impermanence/default.nix` (`flake.nixosModules.impermanence`)
 declara `my.impermanence.enable` (`false` por defecto) e importa el módulo
 NixOS de impermanence. Al activarlo define `environment.persistence."/persist"`
-con el estado que debe sobrevivir: logs, claves de host SSH y machine-id,
+con el estado que debe sobrevivir: logs, claves de host SSH,
 `/var/lib/nixos`, restic, sops-nix, Attic (token y servidor), Grafana, Loki,
 ntfy, `/var/backup` y los datos de usuario de `enerby` (`.ssh`,
 `.config/sops`, `.local/share` y documentos). `/home` y `/nix` viven en
@@ -123,6 +123,12 @@ Está activo en `enerbyvm`, cuyo subvolumen `/persist` ya existe.
 la raíz, `subvol=persist` y `neededForBoot = true`: se monta en stage 1 antes
 de los bind mounts. `/home` también es `neededForBoot` porque impermanence
 monta allí los datos de usuario.
+
+> **machine-id no se persiste.** `/etc/machine-id` ya existe al arrancar y el
+> bind mount de archivo de impermanence falla con `A file already exists at
+> /etc/machine-id!`; systemd la regenera si falta. `networking.hostId` no la
+> fija (escribe `/etc/hostid`, el host ID de ZFS). Si se necesita una identidad
+> estable, fijarla con `environment.etc.machine-id` y verificarla en la VM.
 
 > **Pendiente: wipe/rollback del root.** Hoy impermanence solo aporta los bind
 > mounts del estado declarado; el root no se borra ni se reinicia a un snapshot

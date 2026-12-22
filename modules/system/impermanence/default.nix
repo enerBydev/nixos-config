@@ -42,9 +42,13 @@
           "/var/lib/loki"
         ];
 
-        files = [
-          "/etc/machine-id"
-        ];
+        # machine-id no se persiste: systemd la genera en cada arranque y el
+        # bind mount de archivo falla cuando /etc/machine-id ya existe ("A file
+        # already exists at /etc/machine-id!"). networking.hostId no la fija:
+        # escribe /etc/hostid, el host ID de ZFS (verificado en nixpkgs). Para
+        # una identidad estable, usar environment.etc.machine-id y probarla en
+        # la VM, nunca un bind mount de impermanence.
+        files = [ ];
 
         users.enerby = {
           directories = [
