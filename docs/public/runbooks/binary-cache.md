@@ -1,166 +1,181 @@
 ---
 status: draft
-version: 0.1.0
-updated: 2026-12-21
+version: 0.2.0
+updated: 2026-12-22
 owner: enerby
 ---
 
 # Runbook: caché binaria Attic
 
-> **Estado: [Previsto, no probado].** El servidor no está desplegado. El
-> cliente existe en el repo como módulo `my.cache.attic`, deshabilitado en
-> `enerbyvm`. Este runbook describe el despliegue futuro, no un
-> procedimiento ejecutable hoy.
+> **Estado: servidor en QA sobre `enerbyvm`.** `atticd` corre en la VM con
+> SQLite y almacenamiento local. El servidor de producción (S3 + PostgreSQL)
+> vivirá en `enerbyservice`, que todavía no existe en este repo. La parte
+> verificada hoy es la de la VM; lo marcado [Previsto] no se ha probado.
 
 ## Alcance
 
-ADR-0007 decide Attic como caché binaria principal. El servidor (`atticd`)
-vivirá en `enerbyservice`, un host que **todavía no existe** en este repo. El
-módulo cliente ya está en `modules/system/cache/default.nix` y se activa con
-`my.cache.attic.enable = true`.
+ADR-0007 decide Attic como caché binaria principal. Hay dos módulos:
 
-## Arquitectura prevista
+- Servidor: `modules/features/atticd/default.nix` (`my.atticd`, default
+  `false`). Despliega `services.atticd` (módulo de nixpkgs) e integra el
+  cliente.
+- Cliente: `modules/system/cache/default.nix` (`my.cache.attic`), con el
+  substituter, la clave pública de confianza y el post-build-hook de push.
 
-```text
-host / CI  --push-->  atticd (enerbyservice)  --almacena-->  S3 compatible
-host / CI  <--pull--  atticd                  <--lee------  S3 compatible
-```
+En `enerbyvm` (QA) `my.atticd.enable = true`. El cliente sigue deshabilitado
+hasta rellenar `my.atticd.publicKey`.
 
-- Servidor: `atticd` en `enerbyservice`, con TLS y reverse proxy delante.
-- Almacenamiento: S3 compatible (ADR-0007) más base de datos PostgreSQL en
-  producción; SQLite solo para pruebas.
-- Clientes: `attic` (paquete `attic-client`) y el post-build-hook del módulo
-  `my.cache.attic`.
-- URL de la caché: `https://<servidor>/<caché>`, por ejemplo
-  `https://attic.example.org/enerby`. El último segmento es el nombre de la
-  caché.
-
-## 1. Desplegar el servidor [Previsto]
-
-En `enerbyservice`, habilitar el módulo de NixOS de Attic:
-
-```nix
-services.atticd = {
-  enable = true;
-  environmentFile = "/run/secrets/atticd.env"; # fuera del store
-  settings = {
-    listen = "[::]:8080";
-    api-endpoint = "https://attic.example.org/";
-    allowed-hosts = [ "attic.example.org" ];
-    database.url = "postgresql://atticd@localhost/atticd";
-    storage = {
-      type = "s3";
-      region = "<región>";
-      bucket = "<bucket>";
-      endpoint = "https://<s3-endpoint>";
-    };
-    garbage-collection.interval = "12 hours";
-  };
-};
-```
-
-Después: configurar DNS y certificado para el nombre elegido, abrir solo
-HTTPS en el proxy, y comprobar `systemctl status atticd` y
-`curl https://<servidor>/nix-cache-info`.
-
-## 2. Generar claves y tokens [Previsto]
-
-Clave de firma de los tokens JWT (secreto del servidor, **nunca** al store):
-
-```bash
-openssl genrsa -traditional 4096 | base64 -w0
-```
-
-Guardar la salida en el fichero de entorno:
+## Arquitectura
 
 ```text
-ATTIC_SERVER_TOKEN_RS256_SECRET_BASE64="<salida del comando>"
+host / CI  --push-->  atticd  --almacena-->  storage
+host / CI  <--pull--  atticd  <--lee------  storage
 ```
 
-Con el servidor arrancado, el primer arranque imprime un token raíz y el
-comando `attic login`. El token raíz es todopoderoso: no se comparte ni se
-guarda en el repo.
+| Despliegue | Base de datos | Almacenamiento | Estado |
+|---|---|---|---|
+| enerbyvm (QA) | SQLite | local (`/var/lib/atticd/storage`) | Desplegado |
+| enerbyservice (prod) | PostgreSQL | S3 compatible | [Previsto] |
 
-```bash
-# Configura el servidor en ~/.config/attic/config.toml
-attic login <servidor> https://attic.example.org/ "$ROOT_TOKEN"
+PostgreSQL **no es obligatorio**: `atticd` soporta SQLite (valor por defecto
+del módulo de nixpkgs) y PostgreSQL. La plantilla oficial recomienda
+PostgreSQL para producción, pero la VM de QA usa SQLite. Tampoco hay servicio
+de base de datos que desplegar en la VM por esta razón.
 
-# Crea la caché (el servidor genera su clave de firma)
-attic cache create enerby --public
-
-# Muestra la URL y la clave pública para trusted-public-keys
-attic use enerby
-```
-
-La clave pública tiene la forma `<caché>:<base64>` y es la que se pone en
-`my.cache.attic.publicKey`.
-
-## 3. Token del cliente [Previsto]
-
-Crear un token de mínimo privilegio por cliente:
-
-```bash
-# atticd-atticadm es el wrapper que expone services.atticd
-# (usa el environmentFile y la config validada del servidor).
-atticd-atticadm make-token \
-  --sub "<host>" --validity "1y" \
-  --pull "enerby" --push "enerby"
-```
-
-En el host que empuja, guardar el token en `/var/lib/attic/token`:
-
-```bash
-install -d -m 0755 /var/lib/attic
-install -m 0400 /dev/stdin /var/lib/attic/token <<< "<token>"
-```
-
-El módulo `my.cache.attic` lee ese fichero **en runtime** desde el
-post-build-hook; el token nunca entra en el store de Nix ni en la
-configuración del repo.
+## 1. Servidor en la VM [Hoy]
 
 ```nix
-my.cache.attic = {
+my.atticd = {
   enable = true;
-  url = "https://attic.example.org/enerby";
-  publicKey = "enerby:<base64>";
+  cacheName = "enerby";   # nombre de la caché (URL del cliente)
+  publicKey = "";         # se rellena tras crear la caché
   tokenFile = "/var/lib/attic/token";
 };
 ```
 
-## 4. Retención y GC [Previsto]
+Config efectiva (`nix eval`):
 
-- Retención por caché: `attic cache configure enerby --retention-period '6 months'`.
-- GC periódico: `[garbage-collection] interval` en `server.toml`.
-- GC manual: `atticd --mode garbage-collector-once`.
-- Consultar el estado: `attic cache info enerby`.
+- `services.atticd`: escucha en `127.0.0.1:8080`, `api-endpoint =
+  http://127.0.0.1:8080/`, `allowed-hosts = [127.0.0.1:8080 localhost:8080]`.
+- `database.url = sqlite:///var/lib/atticd/server.db?mode=rwc`.
+- `storage = { type = "local"; path = "/var/lib/atticd/storage"; }`.
+- GC cada 12 horas.
 
-Respaldar **junto** la base de datos y el almacenamiento S3: una sin la otra
-no permite restaurar la caché. El almacenamiento es reproducible desde los
-builds, pero el backup evita reconstruir todo.
+El servicio corre con `DynamicUser` y `StateDirectory=atticd` (lo aporta el
+módulo de nixpkgs): no hay usuario que crear a mano.
 
-## 5. Verificación del cliente [Hoy, en eval]
+## 2. Secreto HS256 [Hoy]
+
+Attic acepta RS256 (RSA) o HS256 (HMAC). Usamos HS256: un secreto simétrico
+que firma y verifica los tokens. Se genera y se guarda cifrado con sops, nunca
+en el store:
 
 ```bash
-# Defaults: enable=false, url y publicKey vacíos
-nix eval --impure --json --expr \
-  'let f = builtins.getFlake (toString ./.); in f.nixosConfigurations.enerbyvm.config.my.cache.attic'
-
-nix flake check --all-systems --no-build
+# 32 bytes aleatorios en base64
+openssl rand -base64 32
 ```
 
-Con el servidor desplegado, la prueba real será
-`nix build ... && attic push enerby ./result` seguido de
-`nix-store --store https://attic.example.org/enerby -r ./result`.
+El fichero sops `modules/system/secrets/atticd.yaml` tiene la clave
+`atticd-env` y su valor es la línea de entorno completa:
 
-## 6. Riesgos
+```text
+ATTIC_SERVER_TOKEN_HS256_SECRET_BASE64=<salida del comando>
+```
+
+sops-nix lo descifra en `/run/secrets/atticd-env`, que es el
+`EnvironmentFile` de `atticd`. La regla de cifrado está en `.sops.yaml`.
+
+## 3. Crear la caché y obtener la clave pública [Hoy]
+
+El módulo de NixOS **no imprime un token raíz** en el primer arranque (eso
+solo pasa con el modo out-of-box de `atticd` sin configuración). Los tokens se
+firman con `atticd-atticadm`, que el módulo instala y que hereda el
+`EnvironmentFile` del servidor.
+
+```bash
+# Token de administración (todopoderoso: no se comparte ni se versiona)
+sudo atticd-atticadm make-token \
+  --sub admin --validity 1y \
+  --pull '*' --push '*' --delete '*' \
+  --create-cache '*' --configure-cache '*' \
+  --configure-cache-retention '*' --destroy-cache '*'
+
+# Guardarlo solo en el llavero del operador y configurar el cliente
+attic login local http://127.0.0.1:8080 '<token-admin>'
+attic cache create enerby
+attic cache configure enerby --public
+attic cache info enerby   # imprime "Public Key: enerby:<base64>"
+```
+
+Con la clave pública, activar el cliente en `enerbyvm`:
+
+```nix
+my.atticd.publicKey = "enerby:<base64>";
+```
+
+A partir de ahí `my.cache.attic` queda habilitado con
+`url = http://127.0.0.1:8080/enerby`, la `publicKey` y el `tokenFile`.
+
+## 4. Token del cliente [Hoy]
+
+El token de escritura no se puede generar de forma declarativa: es un JWT
+firmado por el servidor y caduca. Se genera tras el despliegue:
+
+```bash
+sudo atticd-atticadm make-token \
+  --sub enerbyvm --validity 1y --pull enerby --push enerby
+
+# Guardarlo en el host que empuja (0400, root)
+sudo install -d -m 0755 /var/lib/attic
+sudo install -m 0400 /dev/stdin /var/lib/attic/token <<< '<token>'
+```
+
+El post-build-hook lee ese fichero en runtime; si no existe, no hace push y
+el build local sigue funcionando.
+
+## 5. Verificación [Hoy]
+
+```bash
+# Opciones del servidor y del cliente en enerbyvm
+nix eval --json .#nixosConfigurations.enerbyvm.config.my.atticd
+nix eval --json .#nixosConfigurations.enerbyvm.config.services.atticd.settings
+
+# Evaluación de todo el flake (módulos, hosts y VM test)
+nix flake check --all-systems --no-build
+
+# Cierre completo de la VM
+nix build .#nixosConfigurations.enerbyvm.config.system.build.vm
+```
+
+En la VM arrancada:
+
+```bash
+systemctl status atticd
+curl -s http://127.0.0.1:8080/enerby/nix-cache-info
+```
+
+## 6. Retención y GC [Previsto]
+
+- Retención por caché: `attic cache configure enerby --retention-period '6 months'`.
+- GC automático: cada 12 horas (modo monolítico del servicio). El GC manual
+  de una pasada queda pendiente de documentar con un comando probado: el
+  binario `atticd` no está en PATH, solo el wrapper `atticd-atticadm`.
+- Consultar estado: `attic cache info enerby`.
+
+Respaldar **junto** la base de datos y el almacenamiento: una sin la otra no
+permite restaurar la caché.
+
+## 7. Riesgos
 
 - Una caché comprometida puede servir binarios maliciosos. Solo se confía en
   la clave propia (`trusted-public-keys`).
-- El token de escritura es una credencial: permisos `0400`, rotación y
-  revocación si se filtra.
-- Sin servidor desplegado, habilitar `my.cache.attic.enable` deja un
-  substituter inalcanzable; el hook hace push best-effort y no rompe builds.
-- El GC de Attic no sustituye backups de la base de datos.
+- El token de escritura y el secreto HS256 son credenciales: permisos `0400`,
+  rotación y revocación si se filtran. Rotar el secreto invalida todos los
+  tokens.
+- Sin servidor alcanzable, habilitar el cliente deja un substituter
+  inalcanzable; el hook hace push best-effort y no rompe builds.
+- El GC de Attic no sustituye backups.
+- S3 y PostgreSQL en producción siguen pendientes de probar (enerbyservice).
 
 ## Documentación relacionada
 

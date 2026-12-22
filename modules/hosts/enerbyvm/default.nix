@@ -8,6 +8,7 @@
       core
       network
       cache
+      atticd
       sops
       cosmic
       printing
@@ -58,7 +59,11 @@
     ];
 
     my.sops.enable = true;
-    # El servidor Attic vivirá en enerbyservice, que aún no existe.
+    # QA del servidor Attic (#49): atticd corre en la VM con SQLite y
+    # almacenamiento local. El servidor real vivirá en enerbyservice.
+    # publicKey queda vacía hasta crear la caché; hasta entonces el
+    # cliente (my.cache.attic) sigue deshabilitado.
+    my.atticd.enable = true;
     my.cache.attic.enable = lib.mkDefault false;
   };
 

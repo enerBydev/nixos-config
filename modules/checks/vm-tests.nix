@@ -62,6 +62,27 @@
           };
         };
         services.ntfy-sh.environmentFile = lib.mkForce "/run/ntfy-auth-env";
+
+        # QA: sin sops no existe el secreto HS256 de Attic. Se genera uno
+        # efímero al arrancar en /run (tmpfs, nunca al store) para que atticd
+        # y atticd-atticadm tengan clave con la que firmar en el test.
+        systemd.services.atticd-qa-env = {
+          before = [ "atticd.service" ];
+          requiredBy = [ "atticd.service" ];
+          script = ''
+            set -euo pipefail
+            umask 077
+            printf 'ATTIC_SERVER_TOKEN_HS256_SECRET_BASE64=%s\n' \
+              "$(${pkgs.coreutils}/bin/head -c 32 /dev/urandom | ${pkgs.coreutils}/bin/base64 -w0)" \
+              > /run/atticd-qa.env
+          '';
+          serviceConfig = {
+            Type = "oneshot";
+            RemainAfterExit = true;
+            ExecStopPost = "${pkgs.coreutils}/bin/rm -f /run/atticd-qa.env";
+          };
+        };
+        services.atticd.environmentFile = lib.mkForce "/run/atticd-qa.env";
         services.prometheus.alertmanager-ntfy.extraConfigFiles = lib.mkForce [
           (pkgs.writeText "alertmanager-ntfy-auth-qa.yml" ''
             ntfy:
@@ -116,8 +137,16 @@
             "alertmanager",
             "alertmanager-ntfy",
             "ntfy-sh",
+            "atticd",
         ]:
             machine.wait_for_unit(f"{unit}.service")
+
+        # Attic (#49): el servidor escucha y atticadm firma un token JWT con
+        # el secreto HS256 del EnvironmentFile.
+        machine.wait_for_open_port(8080)
+        machine.succeed(
+            "atticd-atticadm make-token --sub qa --validity 1h --pull '*' --push '*' | grep -q eyJ"
+        )
 
         # El timer de backup diario debe quedar programado en el arranque.
         machine.wait_for_unit("grafana-backup.timer")
