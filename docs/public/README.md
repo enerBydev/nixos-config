@@ -22,3 +22,4 @@ funciona (`enerbyvm`) como el diseño objetivo del resto.
 | [Primeros pasos](getting-started.md) | Requisitos, comandos y tests. |
 | [Configuración](configuration.md) | Cómo se organiza el repo y se añade un módulo o host. |
 | [Hosts](hosts.md) | Qué máquina es qué y qué políticas comparten. |
+| [Runbooks](runbooks/README.md) | Desplegar, revertir, recuperar, rotar secretos e instalar hosts. |
