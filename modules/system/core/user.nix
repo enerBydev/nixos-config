@@ -12,6 +12,8 @@
     users.mutableUsers = lib.mkIf config.my.sops.enable false;
     users.users.enerby.hashedPasswordFile =
       lib.mkIf config.my.sops.enable config.sops.secrets.user-password.path;
+    # NixOS es dueño de la cuenta y del shell de login. La configuración
+    # interactiva de zsh vive en Home Manager (modules/home/users/enerby).
     programs.zsh.enable = true;
   };
 }
