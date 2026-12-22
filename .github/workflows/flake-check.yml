@@ -41,10 +41,28 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Liberar espacio en disco
+        # El toplevel completo (COSMIC, Grafana, mesa, llvm...) agota el disco
+        # del runner hosted al copiar el cierre. Quitamos lo prescindible de
+        # la imagen ubuntu-latest, sin tocar nada del sistema ni de Nix.
+        run: |
+          echo "== Disco antes =="
+          df -h
+          sudo rm -rf /opt/hostedtoolcache || true
+          sudo rm -rf /usr/share/dotnet || true
+          sudo rm -rf /usr/local/lib/android || true
+          sudo rm -rf /opt/ghc || true
+          sudo rm -rf /usr/local/share/boost || true
+          sudo docker image prune --all --force || true
+          echo "== Disco después =="
+          df -h
       - name: Install Nix
         uses: DeterminateSystems/nix-installer-action@v23
+      - name: Limpiar store Nix
+        run: nix-collect-garbage -d || true
       - name: Build toplevel de enerbyvm
-        run: nix build .#nixosConfigurations.enerbyvm.config.system.build.toplevel
+        # max-jobs limitado: menos derivaciones en paralelo = menos pico de disco.
+        run: nix build .#nixosConfigurations.enerbyvm.config.system.build.toplevel --max-jobs 2
 
   vm-test:
     name: vm test (manual, KVM)
