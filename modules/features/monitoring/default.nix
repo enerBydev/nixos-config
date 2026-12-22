@@ -248,11 +248,30 @@
                   - record: slo:probe_availability:ratio_6h
                     expr: avg_over_time(probe_success{job=~"blackbox.*"}[6h])
 
+                  # Muestras presentes en cada ventana. avg_over_time promedia
+                  # solo las muestras que existen: con la serie recién creada
+                  # (arranque o alta de un target), un único fallo da ratio 0 y
+                  # el burn rate dispararía con datos parciales. Estas reglas
+                  # permiten exigir suficiencia de datos en las alertas.
+                  # Las sondas se scrapean cada 1m (scrape_interval por
+                  # defecto: el módulo no configura otro), así que 1h ≈ 60
+                  # muestras y 6h ≈ 360. Los umbrales de las alertas (> 50 y
+                  # > 300) exigen ~50 min y ~5 h de datos, tolerando algún
+                  # scrape perdido; con scrape de 15s serían > 200 y > 1200.
+                  # Si cambia el intervalo de scrape, hay que ajustarlos.
+                  - record: slo:probe_samples:count_1h
+                    expr: count_over_time(probe_success{job=~"blackbox.*"}[1h])
+                  - record: slo:probe_samples:count_6h
+                    expr: count_over_time(probe_success{job=~"blackbox.*"}[6h])
+
                   # Burn rate: fast agota el presupuesto de error (1% en 1h),
                   # slow detecta degradación sostenida (0.5% en 6h). Ambos
                   # objetivos dejan margen sobre el ratio 1.0 de un probe sano.
+                  # El `and` con el conteo exige ventana completa (warm-up):
+                  # sin suficiencia de datos no se juzga el burn rate. Una
+                  # caída puntual la cubre BlackboxProbeFailed a los 5m.
                   - alert: SloFastBurn
-                    expr: slo:probe_availability:ratio_1h < 0.99
+                    expr: slo:probe_availability:ratio_1h < 0.99 and slo:probe_samples:count_1h > 50
                     for: 5m
                     labels:
                       severity: critical
@@ -261,7 +280,7 @@
                       summary: "Fast burn del SLO de disponibilidad: {{ $labels.instance }}"
                       description: "La disponibilidad de {{ $labels.instance }} en 1h es {{ $value }} (objetivo >= 0.99)."
                   - alert: SloSlowBurn
-                    expr: slo:probe_availability:ratio_6h < 0.995
+                    expr: slo:probe_availability:ratio_6h < 0.995 and slo:probe_samples:count_6h > 300
                     for: 30m
                     labels:
                       severity: warning

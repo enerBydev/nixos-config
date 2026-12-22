@@ -1,6 +1,6 @@
 ---
 status: draft
-version: 0.4.0
+version: 0.4.1
 updated: 2026-12-22
 owner: enerby
 ---
@@ -260,20 +260,44 @@ target:
 | `slo:probe_availability:ratio_5m` | `avg_over_time(probe_success{job=~"blackbox.*"}[5m])` | 5m |
 | `slo:probe_availability:ratio_1h` | `avg_over_time(probe_success{job=~"blackbox.*"}[1h])` | 1h |
 | `slo:probe_availability:ratio_6h` | `avg_over_time(probe_success{job=~"blackbox.*"}[6h])` | 6h |
+| `slo:probe_samples:count_1h` | `count_over_time(probe_success{job=~"blackbox.*"}[1h])` | 1h |
+| `slo:probe_samples:count_6h` | `count_over_time(probe_success{job=~"blackbox.*"}[6h])` | 6h |
 
 Sobre esos ratios hay dos alertas de burn rate (labels `severity` y
 `slo: probe_availability`; la descripción incluye `instance` y el valor):
 
 | Alerta | Expresión | `for` | Severidad |
 |---|---|---|---|
-| `SloFastBurn` | `slo:probe_availability:ratio_1h < 0.99` | 5m | critical |
-| `SloSlowBurn` | `slo:probe_availability:ratio_6h < 0.995` | 30m | warning |
+| `SloFastBurn` | `slo:probe_availability:ratio_1h < 0.99 and slo:probe_samples:count_1h > 50` | 5m | critical |
+| `SloSlowBurn` | `slo:probe_availability:ratio_6h < 0.995 and slo:probe_samples:count_6h > 300` | 30m | warning |
 
 `SloFastBurn` avisa de que se agota rápido el presupuesto de error
 (>= 1% de fallos en 1h); `SloSlowBurn` detecta una degradación sostenida
 (>= 0.5% en 6h). Si un target desaparece de la configuración su serie
 caduca y la regla deja de evaluarse; la caída del blackbox exporter la
 cubre `InstanceDown`.
+
+### Warm-up y suficiencia de datos
+
+`avg_over_time` promedia solo las muestras que existen en la ventana: no
+inventa datos que faltan. Tras arrancar Prometheus o dar de alta un target,
+la ventana de 6h está incompleta y un único fallo daría ratio 0, disparando
+`SloSlowBurn` en falso (el SLO aún no tiene datos para juzgar). Por eso las
+alertas exigen un mínimo de muestras con `count_over_time`:
+
+- `SloFastBurn`: `> 50` muestras en 1h.
+- `SloSlowBurn`: `> 300` muestras en 6h.
+
+Las sondas se scrapean cada 1m (no se configura `scrape_interval`, así
+que aplica el default de 1m), así que 1h son ~60 muestras y 6h
+~360: los umbrales piden ~50 min y ~5 h de datos, tolerando algún scrape
+perdido. Con scrape de 15s serían `> 200` y `> 1200`; si cambia el
+intervalo, ajusta los umbrales. Efecto práctico: `SloFastBurn` no puede
+disparar hasta ~50 min después de que exista la serie y `SloSlowBurn` hasta
+~5 h. Durante ese warm-up las caídas reales siguen cubiertas por
+`BlackboxProbeFailed` (5m, critical) e `InstanceDown`. Reiniciar
+Prometheus no reinicia el warm-up: las muestras persistidas en la TSDB
+siguen contando; solo afecta a series nuevas.
 
 El dashboard `slo-overview.json` pinta los tres ratios por target, con el
 umbral del SLO marcado en cada panel. Consulta rápida:
