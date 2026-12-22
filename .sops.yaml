@@ -1,3 +1,5 @@
 creation_rules:
   - path_regex: modules/system/secrets/secrets\.yaml$
     age: age1a7xaws2xm54u5er6vn8nz9q2tkxj7mhzjf4e3cve4mfeuk9z4gtq6pukqg
+  - path_regex: modules/system/secrets/ntfy\.yaml$
+    age: age1a7xaws2xm54u5er6vn8nz9q2tkxj7mhzjf4e3cve4mfeuk9z4gtq6pukqg

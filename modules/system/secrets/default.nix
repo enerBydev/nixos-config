@@ -28,6 +28,15 @@
             owner = "grafana";
             group = "grafana";
           };
+      # Credenciales de ntfy. Fichero sops propio (ntfy.yaml) porque se creó
+      # después que secrets.yaml. systemd las lee como root (EnvironmentFile de
+      # ntfy y LoadCredential del puente), por eso 0400/root es suficiente.
+      sops.secrets.ntfy-auth-env =
+        lib.mkIf (lib.attrByPath [ "my" "monitoring" "enable" ] false config)
+          { sopsFile = ./ntfy.yaml; };
+      sops.secrets.ntfy-bridge-auth =
+        lib.mkIf (lib.attrByPath [ "my" "monitoring" "enable" ] false config)
+          { sopsFile = ./ntfy.yaml; };
     };
   };
 }

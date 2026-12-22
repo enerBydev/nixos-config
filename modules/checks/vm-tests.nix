@@ -24,6 +24,23 @@
         services.grafana.settings.security.admin_password = lib.mkForce "qa-admin-password";
         services.grafana.settings.security.secret_key = lib.mkForce "qa-secret-key";
 
+        # QA: sin sops no existen las credenciales reales de ntfy. Valores de
+        # QA explícitos (nunca secretos reales): token fijo y hash bcrypt de
+        # una contraseña descartada que no se usa (la autenticación es por
+        # token, sin bcrypt en cada petición).
+        services.ntfy-sh.environmentFile = lib.mkForce (pkgs.writeText "ntfy-auth-env-qa" ''
+          NTFY_AUTH_USERS=alertmanager:$2b$12$S5rUOx12WUGIrgwc.y24kOBGA0MtDD4KIfcvaooblpC4GQkxhrmia:user
+          NTFY_AUTH_TOKENS=alertmanager:REDACTED
+          NTFY_AUTH_ACCESS=alertmanager:enerbyvm-qa-alerts:read-write
+        '');
+        services.prometheus.alertmanager-ntfy.extraConfigFiles = lib.mkForce [
+          (pkgs.writeText "alertmanager-ntfy-auth-qa.yml" ''
+            ntfy:
+              auth:
+                token: REDACTED
+          '')
+        ];
+
         # QA: el host no trae sqlite3 ni restic en PATH; los añadimos solo al
         # nodo de test para verificar el snapshot de Grafana y el restore restic.
         environment.systemPackages = [
@@ -135,6 +152,11 @@
         machine.wait_for_open_port(8000)
         machine.wait_for_open_port(2586)
 
+        # Auth de ntfy activa: sin credenciales no se puede leer el topic.
+        machine.succeed(
+            "test \"$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:2586/enerbyvm-qa-alerts/json?poll=1')\" != 200"
+        )
+
         # La serie up del scrape de Alloy debe existir y valer 1 antes de
         # tumbar nada: un up == 0 temprano sería un falso positivo.
         machine.wait_until_succeeds(
@@ -151,14 +173,14 @@
         )
 
         # ntfy recibió el mensaje: se lee el cache del topic con poll=1 (no
-        # consume). El puente usa la anotación summary como título y
-        # description como cuerpo.
+        # consume) y con el token del usuario del puente. El puente usa la
+        # anotación summary como título y description como cuerpo.
         machine.wait_until_succeeds(
-            "curl -sf 'http://127.0.0.1:2586/enerbyvm-qa-alerts/json?poll=1' | grep -q QAAlertPathTest",
+            "curl -sf -H 'Authorization: Bearer REDACTED' 'http://127.0.0.1:2586/enerbyvm-qa-alerts/json?poll=1' | grep -q QAAlertPathTest",
             timeout=180,
         )
         firing = machine.succeed(
-            "curl -sf 'http://127.0.0.1:2586/enerbyvm-qa-alerts/json?poll=1' | grep QAAlertPathTest | head -1"
+            "curl -sf -H 'Authorization: Bearer REDACTED' 'http://127.0.0.1:2586/enerbyvm-qa-alerts/json?poll=1' | grep QAAlertPathTest | head -1"
         ).strip()
         assert '"event":"message"' in firing, firing
         assert '"priority":4' in firing, firing
