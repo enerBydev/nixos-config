@@ -27,6 +27,7 @@ Todo escucha en `127.0.0.1`; ningún módulo abre puertos en el firewall.
 | Grafana | 3000 | UI y dashboards | `/var/lib/grafana` (`data/grafana.db`) |
 | Prometheus | 9090 | Métricas (retención 30d) | `/var/lib/prometheus2` |
 | node exporter | 9100 | Métricas del host | — |
+| blackbox exporter | 9115 | Sondas HTTP de los endpoints locales | — |
 | Loki | 3100 HTTP / 9096 gRPC | Logs (retención 30d) | `/var/lib/loki` |
 | Alloy | 12345 | Ingesta: journal → Loki, node exporter → Prometheus | `/var/lib/alloy` |
 | Alertmanager | 9093 | Enrutado de alertas | `/var/lib/alertmanager` |
@@ -35,6 +36,27 @@ Todo escucha en `127.0.0.1`; ningún módulo abre puertos en el firewall.
 
 Alloy envía las métricas del node exporter a Prometheus con remote write
 (`--web.enable-remote-write-receiver`), no con scrape directo.
+
+## Sondas HTTP (blackbox)
+
+`services.prometheus.exporters.blackbox` comprueba que los endpoints
+responden. Prometheus scrapea `/probe` con `module=http_2xx` y el
+relabeling estándar pasa la URL del target a `__param_target` (y la conserva
+como label `instance`); la dirección scrapeada es `127.0.0.1:9115`.
+
+| Endpoint sondeado | Servicio |
+|---|---|
+| `http://127.0.0.1:3000` | Grafana |
+| `http://127.0.0.1:8080` | Attic |
+| `https://127.0.0.1:8081/health` | Headscale |
+
+**Límite de QA:** la sonda de Headscale usa
+`tls_config.insecure_skip_verify = true` porque en `enerbyvm` sirve un
+certificado de CA local autofirmada (#29c). Se activa solo con
+`my.monitoring.blackbox.insecureSkipVerify` en el host de QA; el default es
+`false` y en producción debe validarse el certificado. Además, al estar en el
+módulo `http_2xx`, la desactivación afecta a cualquier sonda HTTPS de ese
+módulo mientras esté activa.
 
 ## Acceso por túnel SSH
 
@@ -92,6 +114,7 @@ Reglas de Prometheus (grupos `basic` e `infrastructure`):
 | `AlloyDown` | `up{job="alloy"} == 0` | 5m | critical |
 | `PrometheusSelfMissing` | `absent(up{job="prometheus"})` | 5m | critical |
 | `FilesystemAlmostFull` | `min by (instance, device) (avail / size) < 0.10` (una alerta por dispositivo; sin pseudo-fs ni solo lectura) | 15m | warning |
+| `BlackboxProbeFailed` | `probe_success == 0` | 5m | critical |
 
 El job de node exporter es `prometheus.scrape.node`: Alloy usa por defecto el
 nombre completo del componente, no un `job_name` elegido a mano. Los jobs
@@ -314,6 +337,8 @@ Si Loki no recibe logs, revisa que el usuario de Alloy pueda leer el journal
   Alertmanager + ntfy y backup local de Grafana.
 - [Hoy] camino alerta -> Alertmanager -> ntfy probado en el VM test
   `vm-enerbyvm`, incluida la resolución.
+- [Hoy] sondas HTTP con blackbox exporter para Grafana, Attic y Headscale;
+  la de Headscale desactiva la verificación TLS solo en QA.
 - [Previsto, no probado] servidor real en `enerbyservice`.
 - [Hoy] ntfy exige token: en producción lo instala sops; el VM test
   usa un token QA fijo. Retención de 24h.
