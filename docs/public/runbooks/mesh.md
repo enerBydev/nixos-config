@@ -1,6 +1,6 @@
 ---
 status: draft
-version: 0.4.0
+version: 0.5.0
 updated: 2026-12-22
 owner: enerby
 ---
@@ -58,9 +58,11 @@ perderían nodos, claves y la CA en cada arranque.
 `modules/features/headscale/default.nix` activa `services.headscale` y
 `services.tailscale` con `my.headscale.enable` (default `false`). El módulo
 expone `my.headscale.address`, `my.headscale.serverUrl`,
-`my.headscale.tls.enable` (default `false`) y `my.headscale.tlsDir`
-(default `/var/lib/headscale/tls`). `enerbyvm` (QA) los abre a la LAN y
-activa TLS:
+`my.headscale.tls.enable` (default `false`),
+`my.headscale.tlsDir` (default `/var/lib/headscale/tls`) y
+`my.headscale.policyFile` (default `null` = allow-all, ver
+[Política ACL](#política-acl-29e)). `enerbyvm` (QA) los abre a la LAN,
+activa TLS y carga la política de ejemplo:
 
 | Opción | Default del módulo | `enerbyvm` (QA) |
 |---|---|---|
@@ -75,7 +77,8 @@ activa TLS:
 | `dns.magic_dns` | `true` | igual |
 | `dns.base_domain` | `enerbyvm.mesh` | igual |
 | `dns.override_local_dns` | `false` (no reescribe el DNS del host) | igual |
-| `policy.mode` | `file` sin ruta = allow-all (sin ACL todavía) | igual |
+| `my.headscale.policyFile` | `null` = allow-all | `modules/features/headscale/policy.hujson` |
+| `policy.mode` / `policy.path` | `file` sin ruta = allow-all | `file` + `policy.hujson` |
 
 `ip_prefixes` **ya no existe** en Headscale 0.29: el nombre real es
 `prefixes.v4`/`prefixes.v6`.
@@ -97,6 +100,56 @@ comando.
 no lo sirve (config-example.yaml, 0.29.8). Con el TLS autofirmado de #29c ya
 sería posible, pero queda pendiente. Se conserva el mapa DERP público por
 defecto (requiere internet).
+
+## Política ACL (#29e)
+
+`my.headscale.policyFile` (default `null`) carga una política HuJSON. Con
+`null` no se configura `policy.path`: Headscale permite todo el tráfico
+entre nodos (allow-all). Si se define, el módulo fija
+`policy.mode = "file"` y `policy.path` a esa ruta. `enerbyvm` usa
+`modules/features/headscale/policy.hujson`.
+
+La política de ejemplo:
+
+- `tagOwners`: `tag:server` y `tag:client` pertenecen a `enerby@`.
+- ACLs: `tag:client` -> `tag:server` solo a los puertos 22, 3000, 8080,
+  8081, 9090 y 9093; `tag:client` -> `tag:client` en cualquier puerto.
+- Sin bloque `ssh`: Tailscale SSH no está habilitado (`tailscaled` no corre
+  con `--ssh`); el puerto 22 es SSH normal sobre la IP de Tailscale.
+- **Default deny**: al haber reglas en `acls`, lo que no casan se deniega;
+  no hay regla comodín.
+
+Validación con el binario real (Headscale 0.29.8 en marcha; `policy check`
+habla por gRPC con el servidor):
+
+```bash
+sudo headscale policy check -f modules/features/headscale/policy.hujson
+# Policy is valid
+```
+
+Sin servidor en marcha existe
+`--bypass-grpc-and-access-database-directly` (necesita la base de datos).
+La política se validó así contra una instancia temporal 0.29.8 con el usuario
+`enerby`, no contra la VM.
+
+Asignar tags (sin tags, las reglas por tag no casan):
+
+```bash
+sudo headscale nodes list
+sudo headscale nodes tag -i <ID> -t tag:server   # enerbyvm
+sudo headscale nodes tag -i <ID> -t tag:client   # otros nodos
+```
+
+Un nodo **sin tag** conserva su identidad de usuario: la política no le
+afecta al plano de control (la conexión al servidor de control no pasa por el
+packet filter), pero **todo su tráfico de malla queda denegado** por el
+default deny, porque no casa ninguna regla (no hay reglas por usuario ni
+`autogroup:self`). Etiquetar los nodos antes de recargar, o añadir una regla
+para su usuario si debe seguir teniendo acceso.
+
+Recarga: `sudo systemctl reload headscale` (SIGHUP) o reinicio del servicio.
+Al arrancar no se ejecuta el bloque `tests`; una política inválida sí impide
+el arranque.
 
 ## Confiar en la CA local (clientes)
 
@@ -268,7 +321,10 @@ instalado, no usa una cuenta de Tailscale Cloud y **confía en la CA local**
 - MagicDNS: resolución `<host>.enerbyvm.mesh` con `--accept-dns`
   (aquí `override_local_dns = false`).
 - DERP público (necesita internet) y cualquier nodo fuera de la LAN.
-- ACL/policy: ahora es allow-all; no hay política zero-trust real escrita.
+- ACL/policy: política de mínimo privilegio escrita y validada con
+  `headscale policy check`, pero no recargada en la VM ni con nodos
+  etiquetados; sin tags el nodo actual queda con todo el tráfico de malla
+  denegado. Sin bloque `tests` (necesitan nodos vivos etiquetados).
 
 ## Riesgos
 
@@ -285,3 +341,6 @@ instalado, no usa una cuenta de Tailscale Cloud y **confía en la CA local**
   registro sigue exigiendo preauth key o aprobación. No abrirlo fuera del
   segmento de QA.
 - La clave de preauth es un secreto efímero: no dejarla en el historial.
+- Activar la política sin etiquetar los nodos deja la malla sin tráfico
+  (default deny; el plano de control sigue funcionando). Etiquetar antes de
+  recargar.
