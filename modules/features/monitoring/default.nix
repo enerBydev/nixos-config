@@ -1,6 +1,17 @@
 { ... }: {
-  flake.nixosModules.monitoring = { config, lib, ... }: {
-    options.my.monitoring.enable = lib.mkEnableOption "monitoring stack";
+  flake.nixosModules.monitoring = { config, lib, pkgs, ... }: {
+    options.my.monitoring = {
+      enable = lib.mkEnableOption "monitoring stack";
+
+      blackbox.insecureSkipVerify = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = ''
+          Desactiva la verificación del certificado TLS en las sondas HTTP de
+          blackbox. Solo para QA con TLS autofirmado: nunca en producción.
+        '';
+      };
+    };
 
     config = lib.mkIf config.my.monitoring.enable {
       # Todo el stack escucha solo en 127.0.0.1 y ningún módulo abre puertos
@@ -18,6 +29,31 @@
           listenAddress = "127.0.0.1";
         };
 
+        # Sondas HTTP activas. El exporter escucha en loopback como el resto
+        # del stack: Prometheus le pide /probe?target=<url>&module=<módulo> y
+        # él hace la petición real.
+        exporters.blackbox = {
+          enable = true;
+          listenAddress = "127.0.0.1";
+          # El módulo de nixpkgs exige un fichero de configuración y valida su
+          # sintaxis con `blackbox_exporter --config.check` al construir.
+          configFile = (pkgs.formats.yaml { }).generate "blackbox.yml" {
+            modules.http_2xx = {
+              prober = "http";
+              timeout = "5s";
+              http = {
+                preferred_ip_protocol = "ip4";
+                # QA: Headscale en enerbyvm sirve TLS autofirmado (CA local,
+                # #29c), así que la sonda https no puede validarlo. Solo se
+                # desactiva en esa VM; el default (false) valida el
+                # certificado en producción.
+                tls_config.insecure_skip_verify =
+                  config.my.monitoring.blackbox.insecureSkipVerify;
+              };
+            };
+          };
+        };
+
         # Objetivos que Prometheus scrapea directamente. Son los que permiten
         # detectar la caída del propio Alloy o de Prometheus: si dependieran
         # del remote write de Alloy, la serie up desaparecería con el servicio
@@ -33,6 +69,40 @@
             job_name = "alloy";
             static_configs = [
               { targets = [ "127.0.0.1:12345" ]; }
+            ];
+          }
+          # Sondas HTTP: blackbox hace la petición y Prometheus solo recoge el
+          # resultado (probe_success). Relabeling estándar: la URL del target
+          # viaja como __param_target, se conserva como label instance y la
+          # dirección real que se scrapea pasa a ser el exporter.
+          {
+            job_name = "blackbox";
+            metrics_path = "/probe";
+            params = {
+              module = [ "http_2xx" ];
+            };
+            static_configs = [
+              {
+                targets = [
+                  "http://127.0.0.1:3000" # Grafana
+                  "http://127.0.0.1:8080" # Attic
+                  "https://127.0.0.1:8081/health" # Headscale
+                ];
+              }
+            ];
+            relabel_configs = [
+              {
+                source_labels = [ "__address__" ];
+                target_label = "__param_target";
+              }
+              {
+                source_labels = [ "__param_target" ];
+                target_label = "instance";
+              }
+              {
+                target_label = "__address__";
+                replacement = "127.0.0.1:9115";
+              }
             ];
           }
         ];
@@ -83,6 +153,19 @@
                     annotations:
                       summary: "Alloy caído"
                       description: "Prometheus no puede scrapear Alloy (127.0.0.1:12345) desde hace 5 minutos: se pierden logs y métricas."
+
+                  # La sonda HTTP no devuelve 2xx (Grafana, Attic o Headscale).
+                  # Si el propio blackbox exporter cae no hay serie
+                  # probe_success y esta regla no dispara: lo cubre
+                  # InstanceDown con up{job="blackbox"}.
+                  - alert: BlackboxProbeFailed
+                    expr: probe_success == 0
+                    for: 5m
+                    labels:
+                      severity: critical
+                    annotations:
+                      summary: "Sonda HTTP fallando: {{ $labels.instance }}"
+                      description: "El probe HTTP contra {{ $labels.instance }} no devuelve 2xx desde hace 5 minutos."
 
                   - alert: PrometheusSelfMissing
                     expr: absent(up{job="prometheus"})
