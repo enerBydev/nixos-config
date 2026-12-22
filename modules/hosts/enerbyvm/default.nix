@@ -15,7 +15,12 @@
       fonts
       firefox
       packages
+      monitoring
     ];
+
+    # QA del slice de observabilidad (#27): el stack corre aquí solo para
+    # probarlo en la VM. El servidor real (enerbyservice) aún no existe.
+    my.monitoring.enable = true;
 
     my.sops.enable = true;
     # El servidor Attic vivirá en enerbyservice, que aún no existe.
