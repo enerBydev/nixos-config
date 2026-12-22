@@ -14,7 +14,6 @@
       audio
       fonts
       firefox
-      bash
       packages
     ];
 
