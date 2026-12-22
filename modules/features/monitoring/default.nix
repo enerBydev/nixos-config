@@ -1,5 +1,23 @@
 { ... }: {
-  flake.nixosModules.monitoring = { config, lib, pkgs, ... }: {
+  flake.nixosModules.monitoring = { config, lib, pkgs, ... }: let
+    # Relabeling común de las sondas blackbox: la URL del target viaja como
+    # __param_target, se conserva como label instance y la dirección real
+    # que se scrapea pasa a ser el exporter.
+    probeRelabelConfigs = [
+      {
+        source_labels = [ "__address__" ];
+        target_label = "__param_target";
+      }
+      {
+        source_labels = [ "__param_target" ];
+        target_label = "instance";
+      }
+      {
+        target_label = "__address__";
+        replacement = "127.0.0.1:9115";
+      }
+    ];
+  in {
     options.my.monitoring = {
       enable = lib.mkEnableOption "monitoring stack";
 
@@ -38,17 +56,26 @@
           # El módulo de nixpkgs exige un fichero de configuración y valida su
           # sintaxis con `blackbox_exporter --config.check` al construir.
           configFile = (pkgs.formats.yaml { }).generate "blackbox.yml" {
-            modules.http_2xx = {
-              prober = "http";
-              timeout = "5s";
-              http = {
-                preferred_ip_protocol = "ip4";
-                # QA: Headscale en enerbyvm sirve TLS autofirmado (CA local,
-                # #29c), así que la sonda https no puede validarlo. Solo se
-                # desactiva en esa VM; el default (false) valida el
-                # certificado en producción.
-                tls_config.insecure_skip_verify =
-                  config.my.monitoring.blackbox.insecureSkipVerify;
+            modules = {
+              # Módulo por defecto: valida el certificado TLS. Lo usan Grafana
+              # y Attic, y cualquier sonda HTTPS futura debe heredar esta
+              # validación en lugar del skip de QA.
+              http_2xx = {
+                prober = "http";
+                timeout = "5s";
+                http.preferred_ip_protocol = "ip4";
+              };
+            } // lib.optionalAttrs config.my.monitoring.blackbox.insecureSkipVerify {
+              # QA: Headscale en enerbyvm sirve TLS autofirmado (CA local,
+              # #29c). El skip vive en su propio módulo, usado solo por el
+              # job blackbox-insecure: no debilita http_2xx.
+              http_2xx_insecure = {
+                prober = "http";
+                timeout = "5s";
+                http = {
+                  preferred_ip_protocol = "ip4";
+                  tls_config.insecure_skip_verify = true;
+                };
               };
             };
           };
@@ -72,9 +99,9 @@
             ];
           }
           # Sondas HTTP: blackbox hace la petición y Prometheus solo recoge el
-          # resultado (probe_success). Relabeling estándar: la URL del target
-          # viaja como __param_target, se conserva como label instance y la
-          # dirección real que se scrapea pasa a ser el exporter.
+          # resultado (probe_success). Grafana y Attic usan http_2xx, que
+          # valida TLS (Attic es HTTP local; Grafana se sondea en su endpoint
+          # de salud, no en /, que responde 302 hacia /login).
           {
             job_name = "blackbox";
             metrics_path = "/probe";
@@ -84,26 +111,27 @@
             static_configs = [
               {
                 targets = [
-                  "http://127.0.0.1:3000" # Grafana
+                  "http://127.0.0.1:3000/api/health" # Grafana
                   "http://127.0.0.1:8080" # Attic
-                  "https://127.0.0.1:8081/health" # Headscale
                 ];
               }
             ];
-            relabel_configs = [
-              {
-                source_labels = [ "__address__" ];
-                target_label = "__param_target";
-              }
-              {
-                source_labels = [ "__param_target" ];
-                target_label = "instance";
-              }
-              {
-                target_label = "__address__";
-                replacement = "127.0.0.1:9115";
-              }
+            relabel_configs = probeRelabelConfigs;
+          }
+          # QA: Headscale sirve TLS autofirmado en enerbyvm. Su sonda va en un
+          # job aparte con http_2xx_insecure para que el skip TLS no se
+          # aplique a Grafana, Attic ni a futuras sondas HTTPS.
+        ] ++ lib.optionals config.my.monitoring.blackbox.insecureSkipVerify [
+          {
+            job_name = "blackbox-insecure";
+            metrics_path = "/probe";
+            params = {
+              module = [ "http_2xx_insecure" ];
+            };
+            static_configs = [
+              { targets = [ "https://127.0.0.1:8081/health" ]; } # Headscale
             ];
+            relabel_configs = probeRelabelConfigs;
           }
         ];
 
@@ -155,11 +183,13 @@
                       description: "Prometheus no puede scrapear Alloy (127.0.0.1:12345) desde hace 5 minutos: se pierden logs y métricas."
 
                   # La sonda HTTP no devuelve 2xx (Grafana, Attic o Headscale).
+                  # Acotada a los jobs de blackbox: probe_success solo existe
+                  # ahí y un job futuro (p. ej. TCP) no debe heredar la alerta.
                   # Si el propio blackbox exporter cae no hay serie
                   # probe_success y esta regla no dispara: lo cubre
-                  # InstanceDown con up{job="blackbox"}.
+                  # InstanceDown con up{job=~"blackbox.*"}.
                   - alert: BlackboxProbeFailed
-                    expr: probe_success == 0
+                    expr: probe_success{job=~"blackbox.*"} == 0
                     for: 5m
                     labels:
                       severity: critical
