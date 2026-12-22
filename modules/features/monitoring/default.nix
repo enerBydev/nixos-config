@@ -44,8 +44,15 @@
             groups:
               - name: basic
                 rules:
+                  # InstanceDown queda como catch-all para jobs sin alerta
+                  # propia. Alloy y node exporter sí la tienen (AlloyDown,
+                  # NodeExporterDown) con anotaciones que nombran el componente
+                  # y su impacto, así que se excluyen aquí: un solo fallo debe
+                  # generar una sola notificación. El job prometheus se deja:
+                  # su up == 0 no lo cubre PrometheusSelfMissing, que solo
+                  # detecta la serie ausente.
                   - alert: InstanceDown
-                    expr: up == 0
+                    expr: up{job!~"alloy|prometheus.scrape.node"} == 0
                     for: 5m
                     labels:
                       severity: critical
@@ -84,16 +91,29 @@
                       severity: critical
                     annotations:
                       summary: "Prometheus no se está scrapeando a sí mismo"
-                      description: "Falta la serie up del job prometheus: el self-scrape no está configurado o Prometheus está caído."
+                      description: "Falta la serie up{job=\"prometheus\"}: el self-scrape de 127.0.0.1:9090 no está configurado o su serie expiró. No detecta un Prometheus caído: sin Prometheus vivo esta regla no se evalúa."
 
+                  # Se agrupa por (instance, device): /, /home y /nix son
+                  # subvolúmenes btrfs del mismo dispositivo y reportan el
+                  # mismo espacio libre, así que sin agregar habría una alerta
+                  # por mountpoint. min() conserva el subvolumen más lleno.
+                  # Se excluyen pseudo-filesystems y montajes de solo lectura
+                  # (node_filesystem_readonly), donde llenarse no aplica.
                   - alert: FilesystemAlmostFull
-                    expr: (node_filesystem_avail_bytes{fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay"}) < 0.10
+                    expr: |
+                      min by (instance, device) (
+                        (
+                          node_filesystem_avail_bytes{fstype!~"tmpfs|devtmpfs|overlay|squashfs|ramfs|proc|sysfs|cgroup2?|devpts|mqueue|debugfs|tracefs|securityfs|pstore|configfs|fusectl|hugetlbfs|binfmt_misc|nsfs|autofs|rpc_pipefs"}
+                          / node_filesystem_size_bytes{fstype!~"tmpfs|devtmpfs|overlay|squashfs|ramfs|proc|sysfs|cgroup2?|devpts|mqueue|debugfs|tracefs|securityfs|pstore|configfs|fusectl|hugetlbfs|binfmt_misc|nsfs|autofs|rpc_pipefs"}
+                        )
+                        and on (instance, device, mountpoint) (node_filesystem_readonly == 0)
+                      ) < 0.10
                     for: 15m
                     labels:
                       severity: warning
                     annotations:
-                      summary: "Filesystem {{ $labels.mountpoint }} casi lleno"
-                      description: "Queda menos del 10% libre en {{ $labels.mountpoint }} ({{ $labels.device }}) desde hace 15 minutos."
+                      summary: "Filesystem {{ $labels.device }} casi lleno en {{ $labels.instance }}"
+                      description: "Algún punto de montaje de {{ $labels.device }} tiene menos del 10% libre desde hace 15 minutos (subvolúmenes agrupados por dispositivo)."
 
                   # GrafanaBackupFailed no se define a propósito: node exporter
                   # no tiene habilitado el colector systemd, así que no existe
