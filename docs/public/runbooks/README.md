@@ -28,6 +28,7 @@ antes el host y el dispositivo.
 | [Disaster recovery](disaster-recovery.md) | Recuperar un host tras perder disco, boot o datos. | Rebuild [Hoy]; restore restic previsto |
 | [Secret rotation](secret-rotation.md) | Rotar valores o recipients de sops. | Descifrado [Hoy]; rotación [Previsto] |
 | [Key custody](key-custody.md) | Custodiar, respaldar, restaurar y revocar claves age. | [Previsto, no probado] |
+| [Backup](backup.md) | Backup restic, retención, restore verificado e impermanencia. | QA en enerbyvm [Hoy]; offsite previsto |
 | [Binary cache](binary-cache.md) | Desplegar Attic, generar claves y tokens, retención y GC. | [Previsto, no desplegado] |
 | [Install host](install-host.md) | Instalar o reinstalar una máquina. | Manual [Hoy]; nixos-anywhere + disko previsto |
 | [Observability](observability.md) | Métricas, logs, dashboards y backup de Grafana. | QA en enerbyvm [Hoy]; servidor real previsto |

@@ -1,0 +1,98 @@
+---
+status: draft
+version: 0.1.0
+updated: 2026-12-21
+owner: enerby
+---
+
+# Runbook: backups restic
+
+> **Estado:** [Hoy] el backup y el restore están probados en la VM de tests
+> (`vm-enerbyvm`). El repositorio offsite de producción y la impermanencia
+> siguen [previstos, no probados] (ADR-0011).
+
+## Qué hace el módulo
+
+`modules/system/backup/default.nix` expone `flake.nixosModules.backup`:
+
+| Opción | Default | Descripción |
+|---|---|---|
+| `my.backup.restic.enable` | `false` | Activa el job diario. |
+| `my.backup.restic.repository` | `/var/backup/restic` | Repositorio restic. |
+| `my.backup.restic.passwordFile` | `/var/lib/restic/password` | Archivo con la contraseña. |
+| `my.backup.restic.paths` | `[]` | Rutas a respaldar. |
+
+Con `enable = true` define `services.restic.backups.daily` con
+`initialize = true`, prune y un timer `OnCalendar = "daily"` con
+`Persistent = true` (recupera la ejecución perdida al arrancar).
+
+## Repositorio
+
+- Producción (previsto): `<repo>` offsite, nunca en el mismo disco que los
+  datos. Por defecto `/var/backup/restic` solo sirve para QA/local.
+- QA en `enerbyvm`: `/var/backup/restic-qa`, en el disco de la VM.
+
+## Contraseña
+
+- Producción: en `/var/lib/restic/password` desplegado por sops-nix, con
+  permisos `0600` y custodia offline de la copia (ADR-0006).
+- QA en `enerbyvm`: `/var/lib/restic/qa-password`, creado por tmpfiles con la
+  contraseña fija `qa-restic-password`. **Es solo de QA, nunca de producción.**
+
+## Retención
+
+Cada ejecución diaria hace prune con:
+
+```
+--keep-daily 7 --keep-weekly 4
+```
+
+Como máximo se conservan 7 snapshots diarios y 4 semanales. El repositorio se
+inicializa solo la primera vez (`initialize = true`).
+
+## Restore
+
+```bash
+# Listar snapshots y comprobar el repo
+restic -r <repo> --password-file <passwordFile> snapshots
+restic -r <repo> --password-file <passwordFile> check
+
+# Restaurar el último snapshot a un directorio temporal
+mkdir -p /tmp/restore
+restic -r <repo> --password-file <passwordFile> restore latest --target /tmp/restore
+
+# Comparar checksums antes de dar el restore por bueno
+sha256sum /var/lib/backup-test/known.txt /tmp/restore/var/lib/backup-test/known.txt
+```
+
+No restaura `/nix`: eso se reconstruye desde el repo git y `flake.lock`
+(ver [disaster recovery](disaster-recovery.md)).
+
+## Test de restore (QA)
+
+`modules/checks/vm-tests.nix` crea `/var/lib/backup-test/known.txt` (contenido
+`contenido-de-prueba-qa`) y lo incluye en `paths`. El test:
+
+1. espera el timer `restic-backups-daily.timer`,
+2. ejecuta `systemctl start restic-backups-daily`,
+3. lista los snapshots,
+4. restaura a `/tmp/restore` y compara el `sha256` con el original.
+
+```bash
+nix build .#checks.x86_64-linux.vm-enerbyvm.driver
+./result/bin/nixos-test-driver -o /tmp/opencode/vm-backup-out
+```
+
+Necesita `/dev/kvm` accesible por el usuario.
+
+## Impermanencia
+
+`modules/system/impermanence/default.nix` (`flake.nixosModules.impermanence`)
+declara `my.impermanence.enable` (`false` por defecto) e importa el módulo
+NixOS de impermanence. Al activarlo define `environment.persistence."/persist"`
+con `/var/log`, `/var/lib/nixos`, `/var/lib/restic`, `/etc/ssh`,
+`/etc/machine-id` y los datos de usuario de `enerby`.
+
+**No está activo en `enerbyvm`**: la VM no tiene un subvolumen `/persist`
+montado. Activarlo exige crear el subvolumen (o partición), montarlo en
+`/persist` y solo entonces poner `my.impermanence.enable = true`.
