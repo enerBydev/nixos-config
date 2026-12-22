@@ -30,22 +30,35 @@
         # o ACL, así que el hash se genera en el arranque de la VM desde una
         # contraseña aleatoria que se descarta: no queda ningún hash inerte en
         # el repo ni en el store, y la autenticación probada es solo por token.
+        #
+        # Coste bcrypt 10: default convencional de bcrypt. Solo afecta a
+        # generar/verificar la contraseña efímera, que el test no ejercita
+        # (autentica por token). El coste real de producción no se puede
+        # conocer desde aquí: el hash vive cifrado con sops y este worktree no
+        # tiene la age key del host (OQ documentada en el runbook).
         systemd.services.ntfy-auth-qa = {
           before = [ "ntfy-sh.service" ];
           requiredBy = [ "ntfy-sh.service" ];
           script = ''
+            set -euo pipefail
             umask 077
-            hash="$(${pkgs.mkpasswd}/bin/mkpasswd -m bcrypt -R 10 "$(head -c 32 /dev/urandom | base64 -w0)")"
+            # La contraseña aleatoria viaja por stdin (mkpasswd -s): nunca
+            # como argv (visible con ps) ni en logs. Sin set -x y sin
+            # imprimirla: solo el hash llega al fichero de entorno.
+            hash="$(${pkgs.coreutils}/bin/head -c 32 /dev/urandom | ${pkgs.coreutils}/bin/base64 -w0 | ${pkgs.mkpasswd}/bin/mkpasswd -m bcrypt -R 10 -s)"
             {
               printf 'NTFY_AUTH_USERS=alertmanager:%s:user\n' "$hash"
               printf 'NTFY_AUTH_TOKENS=alertmanager:REDACTED\n'
               printf 'NTFY_AUTH_ACCESS=alertmanager:enerbyvm-qa-alerts:read-write\n'
             } > /run/ntfy-auth-env
-            chmod 600 /run/ntfy-auth-env
           '';
           serviceConfig = {
             Type = "oneshot";
             RemainAfterExit = true;
+            # umask 077 ya crea el fichero 0600 de root. /run es tmpfs
+            # (desaparece al apagar la VM) y además se borra el hash al parar
+            # la unidad: no sobrevive ni en la imagen de disco.
+            ExecStopPost = "${pkgs.coreutils}/bin/rm -f /run/ntfy-auth-env";
           };
         };
         services.ntfy-sh.environmentFile = lib.mkForce "/run/ntfy-auth-env";
@@ -206,6 +219,15 @@
             "curl -o /dev/null -s -w '%{http_code}' 'http://127.0.0.1:2586/enerbyvm-qa-alerts/json?poll=1'"
         ).strip()
         assert anon_code in ("401", "403"), f"acceso anónimo inesperado: {anon_code}"
+
+        # El hash efímero no se filtra: /run/ntfy-auth-env es 0600 de root,
+        # contiene un hash bcrypt (nunca la contraseña) y la unidad programa su
+        # borrado al parar (ExecStopPost); /run es tmpfs y no sobrevive a la VM.
+        machine.succeed("stat -c '%a %U' /run/ntfy-auth-env | grep -qx '600 root'")
+        machine.succeed("grep -q '^NTFY_AUTH_USERS=alertmanager:[$]2' /run/ntfy-auth-env")
+        machine.succeed(
+            "systemctl show ntfy-auth-qa -p ExecStopPost | grep -q 'rm -f /run/ntfy-auth-env'"
+        )
 
         # Resolución: al volver node exporter la regla deja de disparar.
         # El push "Resolved" de ntfy no se espera: Alertmanager respeta
