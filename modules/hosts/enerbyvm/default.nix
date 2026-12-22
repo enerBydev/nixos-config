@@ -61,9 +61,10 @@
     my.sops.enable = true;
     # QA del servidor Attic (#49): atticd corre en la VM con SQLite y
     # almacenamiento local. El servidor real vivirá en enerbyservice.
-    # publicKey queda vacía hasta crear la caché; hasta entonces el
-    # cliente (my.cache.attic) sigue deshabilitado.
+    # La caché "enerby" ya existe: con su clave pública conocida, el
+    # módulo atticd activa el cliente (my.cache.attic).
     my.atticd.enable = true;
+    my.atticd.publicKey = "enerby:sgdX+3x5+W+s0Lw+MUziziQAcvBvTl3Of0uvjKzsKhM=";
     my.cache.attic.enable = lib.mkDefault false;
   };
 
