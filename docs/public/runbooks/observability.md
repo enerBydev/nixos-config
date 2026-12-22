@@ -87,11 +87,11 @@ Reglas de Prometheus (grupos `basic` e `infrastructure`):
 
 | Alerta | Expresión | `for` | Severidad |
 |---|---|---|---|
-| `InstanceDown` | `up == 0` | 5m | critical |
+| `InstanceDown` | `up{job!~"alloy|prometheus.scrape.node"} == 0` | 5m | critical |
 | `NodeExporterDown` | `up{job="prometheus.scrape.node"} == 0` | 5m | critical |
 | `AlloyDown` | `up{job="alloy"} == 0` | 5m | critical |
 | `PrometheusSelfMissing` | `absent(up{job="prometheus"})` | 5m | critical |
-| `FilesystemAlmostFull` | `node_filesystem_avail_bytes / node_filesystem_size_bytes < 0.10` (sin tmpfs/overlay) | 15m | warning |
+| `FilesystemAlmostFull` | `min by (instance, device) (avail / size) < 0.10` (una alerta por dispositivo; sin pseudo-fs ni solo lectura) | 15m | warning |
 
 El job de node exporter es `prometheus.scrape.node`: Alloy usa por defecto el
 nombre completo del componente, no un `job_name` elegido a mano. Los jobs
