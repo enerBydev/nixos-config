@@ -129,14 +129,15 @@ consigue en el host:
 sudo grep token /run/secrets/ntfy-bridge-auth | awk '{print $2}'
 ```
 
-Suscribirse (desde tu máquina, con el túnel abierto):
+Suscribirse (desde tu máquina, con el túnel abierto; pega el token leído
+en el host en el paso anterior):
 
 ```bash
-# TOKEN: el leído en el host en el paso anterior
+TOKEN='<token leído en el host>'
 curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:2586/enerbyvm-qa-alerts/json
 ```
 
-Prueba manual (sin esperar a una alerta real):
+Prueba manual (sin esperar a una alerta real; mismo `TOKEN` que arriba):
 
 ```bash
 curl -H "Authorization: Bearer $TOKEN" -d "prueba de ntfy" http://127.0.0.1:2586/enerbyvm-qa-alerts
@@ -187,6 +188,17 @@ producción:
   test genera en el arranque de la VM un hash desde una contraseña
   aleatoria que se descarta; la autenticación del camino probado es solo
   por token. En producción el fichero de entorno lo instala sops.
+  - La contraseña aleatoria se pasa a `mkpasswd` por stdin (`-s`), nunca
+    como argumento (visible con `ps`) ni a los logs: el script no usa
+    `set -x` y no imprime nada. `/run/ntfy-auth-env` se crea con
+    `umask 077` (0600 de root) en tmpfs y el oneshot lo borra al parar
+    (`ExecStopPost`), así que el hash no queda en la VM ni en la imagen
+    de disco.
+  - OQ: el coste bcrypt de producción no se puede verificar desde el
+    worktree del test: el hash vive cifrado con sops y aquí no está la
+    age key. El test usa coste 10, el default convencional de bcrypt;
+    solo afecta a generar/verificar la contraseña efímera, que no forma
+    parte del camino probado (autenticación por token).
 
 Reproducirlo:
 
