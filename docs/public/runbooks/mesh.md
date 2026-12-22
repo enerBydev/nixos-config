@@ -1,6 +1,6 @@
 ---
 status: draft
-version: 0.5.0
+version: 0.5.1
 updated: 2026-12-22
 owner: enerby
 ---
@@ -116,11 +116,14 @@ La política de ejemplo:
   8081, 9090 y 9093; `tag:client` -> `tag:client` en cualquier puerto.
 - Sin bloque `ssh`: Tailscale SSH no está habilitado (`tailscaled` no corre
   con `--ssh`); el puerto 22 es SSH normal sobre la IP de Tailscale.
+- `tests`: `tag:client` -> `tag:server` acepta 22 y 3000 y deniega 9999;
+  `tag:client` -> `tag:client` acepta 41641 (cualquier puerto). Resuelven
+  contra nodos vivos: necesitan al menos un nodo con cada tag.
 - **Default deny**: al haber reglas en `acls`, lo que no casan se deniega;
   no hay regla comodín.
 
 Validación con el binario real (Headscale 0.29.8 en marcha; `policy check`
-habla por gRPC con el servidor):
+habla por gRPC con el servidor y ejecuta el bloque `tests` contra sus nodos):
 
 ```bash
 sudo headscale policy check -f modules/features/headscale/policy.hujson
@@ -129,8 +132,11 @@ sudo headscale policy check -f modules/features/headscale/policy.hujson
 
 Sin servidor en marcha existe
 `--bypass-grpc-and-access-database-directly` (necesita la base de datos).
-La política se validó así contra una instancia temporal 0.29.8 con el usuario
-`enerby`, no contra la VM.
+La política se validó contra una instancia temporal 0.29.8 con el usuario
+`enerby` y dos nodos de prueba etiquetados `tag:server` y `tag:client`, no
+contra la VM. Un caso negativo (pedir `deny` de 22, que está aceptado)
+devuelve `test(s) failed: ... expected DENIED, got ALLOWED`: los tests se
+evalúan de verdad, no solo se parsean.
 
 Asignar tags (sin tags, las reglas por tag no casan):
 
@@ -147,9 +153,44 @@ default deny, porque no casa ninguna regla (no hay reglas por usuario ni
 `autogroup:self`). Etiquetar los nodos antes de recargar, o añadir una regla
 para su usuario si debe seguir teniendo acceso.
 
-Recarga: `sudo systemctl reload headscale` (SIGHUP) o reinicio del servicio.
-Al arrancar no se ejecuta el bloque `tests`; una política inválida sí impide
-el arranque.
+### Recarga y semántica de tests
+
+**Reiniciar, no SIGHUP.** `policy.path` apunta a un fichero del store de Nix:
+tras un redeploy la ruta cambia (nuevo hash) y `systemctl reload` (SIGHUP)
+relee la ruta configurada al arrancar, es decir, la política anterior. Usar:
+
+```bash
+sudo systemctl restart headscale
+```
+
+`tests` se ejecuta en dos momentos distintos:
+
+- **Al arrancar**: se ejecuta, pero un fallo solo avisa
+  (`policy tests failed at boot; server starting anyway`) y el servidor
+  arranca con la política. Una política sintácticamente inválida sí impide
+  el arranque.
+- **En cada escritura** (`headscale policy check`, `headscale policy set` y
+  recarga por SIGHUP): un test fallido rechaza el cambio y se conserva la
+  política anterior. Como `tag:client`/`tag:server` se resuelven contra
+  nodos vivos, hay que etiquetar los nodos antes de recargar o la recarga
+  falla.
+
+### Expiración y revocación del nodo
+
+El nodo actual muestra `Expiration` **N/A** en `headscale nodes list`: no
+tiene fecha de caducidad, así que ya es permanente (los nodos etiquetados
+tampoco caducan). La clave de preauth caduca, pero el nodo registrado no. Para
+revocarlo:
+
+```bash
+sudo headscale nodes list                # anota el ID
+sudo headscale nodes expire -i <ID>       # lo expira: fuerza reautenticación
+sudo headscale nodes delete -i <ID>       # lo borra (pide confirmación)
+```
+
+`nodes expire -i <ID> --disable` hace lo contrario: desactiva la expiración a
+propósito. Tras expirar o borrar, el cliente debe volver a unirse con una
+preauth key nueva.
 
 ## Confiar en la CA local (clientes)
 
@@ -322,9 +363,9 @@ instalado, no usa una cuenta de Tailscale Cloud y **confía en la CA local**
   (aquí `override_local_dns = false`).
 - DERP público (necesita internet) y cualquier nodo fuera de la LAN.
 - ACL/policy: política de mínimo privilegio escrita y validada con
-  `headscale policy check`, pero no recargada en la VM ni con nodos
-  etiquetados; sin tags el nodo actual queda con todo el tráfico de malla
-  denegado. Sin bloque `tests` (necesitan nodos vivos etiquetados).
+  `headscale policy check` contra una instancia temporal con nodos
+  etiquetados, pero no recargada en la VM ni con nodos reales etiquetados;
+  sin tags el nodo actual queda con todo el tráfico de malla denegado.
 
 ## Riesgos
 
@@ -344,3 +385,8 @@ instalado, no usa una cuenta de Tailscale Cloud y **confía en la CA local**
 - Activar la política sin etiquetar los nodos deja la malla sin tráfico
   (default deny; el plano de control sigue funcionando). Etiquetar antes de
   recargar.
+- Con `tests` en la política, una recarga (SIGHUP) o `policy set` falla
+  mientras falte algún nodo con `tag:server`/`tag:client`; al arrancar solo
+  avisa. Etiquetar primero.
+- El nodo es permanente (`Expiration` N/A): si se pierde la clave del
+  cliente, no caduca solo; revocarlo con `nodes expire` o `nodes delete`.
