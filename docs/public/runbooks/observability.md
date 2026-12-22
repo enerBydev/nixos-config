@@ -1,6 +1,6 @@
 ---
 status: draft
-version: 0.4.1
+version: 0.4.2
 updated: 2026-12-22
 owner: enerby
 ---
@@ -306,6 +306,26 @@ umbral del SLO marcado en cada panel. Consulta rápida:
 slo:probe_availability:ratio_1h < 0.99
 ```
 
+### Test de reglas (promtool)
+
+El warm-up está fijado por el check de flake `promtool-slo-tests`
+(`modules/checks/promtool-slo.nix`), que escribe las reglas evaluadas de
+`enerbyvm` (`services.prometheus.rules`) como `rules.yaml` y las prueba
+con `promtool test rules` a intervalos de 1m:
+
+- arranque en frío (10m de `probe_success=0`): ni `SloFastBurn` ni
+  `SloSlowBurn` disparan;
+- ventana caliente y sana (1h/6h de 1): no disparan;
+- 1h sana y 10m caídos: `SloFastBurn` dispara (ratio 0.9, 60 muestras);
+- 6h sanas y 2 fallos: `SloSlowBurn` dispara (ratio 357/360, 360 muestras).
+
+```bash
+nix build .#checks.x86_64-linux.promtool-slo-tests -L
+```
+
+Si se cambian los umbrales, el `scrape_interval` o las expresiones, el test
+falla: actualiza los casos a la vez que las reglas.
+
 ## Retención
 
 - Prometheus: `services.prometheus.retentionTime = "30d"` (no hay
@@ -414,7 +434,8 @@ Si Loki no recibe logs, revisa que el usuario de Alloy pueda leer el journal
   en jobs separados (`blackbox` y `blackbox-insecure`); la de Headscale
   desactiva la verificación TLS solo en QA.
 - [Hoy] SLO de disponibilidad por target: recording rules 5m/1h/6h y burn
-  rate (`SloFastBurn`, `SloSlowBurn`), con dashboard `slo-overview.json`.
+  rate (`SloFastBurn`, `SloSlowBurn`), dashboard `slo-overview.json` y test
+  permanente del warm-up con promtool (`promtool-slo-tests`).
 - [Previsto, no probado] servidor real en `enerbyservice`.
 - [Hoy] ntfy exige token: en producción lo instala sops; el VM test
   usa un token QA fijo. Retención de 24h.
