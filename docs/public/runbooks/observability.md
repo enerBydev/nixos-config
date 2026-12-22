@@ -83,7 +83,27 @@ edite en la UI no sobrevive al siguiente arranque.
 
 ## Alertas y ntfy
 
-- Regla de Prometheus `InstanceDown`: `up == 0` durante 5 minutos.
+Reglas de Prometheus (grupos `basic` e `infrastructure`):
+
+| Alerta | Expresión | `for` | Severidad |
+|---|---|---|---|
+| `InstanceDown` | `up == 0` | 5m | critical |
+| `NodeExporterDown` | `up{job="prometheus.scrape.node"} == 0` | 5m | critical |
+| `AlloyDown` | `up{job="alloy"} == 0` | 5m | critical |
+| `PrometheusSelfMissing` | `absent(up{job="prometheus"})` | 5m | critical |
+| `FilesystemAlmostFull` | `node_filesystem_avail_bytes / node_filesystem_size_bytes < 0.10` (sin tmpfs/overlay) | 15m | warning |
+
+El job de node exporter es `prometheus.scrape.node`: Alloy usa por defecto el
+nombre completo del componente, no un `job_name` elegido a mano. Los jobs
+`alloy` (12345) y `prometheus` (9090) los scrapea Prometheus directamente,
+porque si dependieran del remote write de Alloy no habría serie `up` cuando
+Alloy se cae.
+
+`GrafanaBackupFailed` no existe: node exporter no habilita el colector
+`systemd`, así que no hay `node_systemd_unit_state` que consultar. El backup de
+Grafana se verifica en el VM test (`vm-enerbyvm`) y a mano con
+`systemctl status grafana-backup`.
+
 - Alertmanager (9093) envía el webhook al puente alertmanager-ntfy
   (`http://127.0.0.1:8000/hook`), que publica en ntfy
   (`http://127.0.0.1:2586`).
