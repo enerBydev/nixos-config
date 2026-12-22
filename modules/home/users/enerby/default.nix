@@ -89,6 +89,8 @@
     programs.zoxide.enableZshIntegration = true;
     programs.fzf.enable = true;
     programs.fzf.enableZshIntegration = true;
+    # Atuin es dueño de Ctrl-R; fzf no debe registrar el mismo atajo.
+    programs.fzf.historyWidget.command = "";
     programs.broot.enable = true;
     programs.broot.enableZshIntegration = true;
     programs.atuin.enable = true;

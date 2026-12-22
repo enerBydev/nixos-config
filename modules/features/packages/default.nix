@@ -6,10 +6,10 @@
       opencode
 
       # CLI base
-      ripgrep fd fzf bat eza tree jq yq-go
+      ripgrep fd bat eza tree jq yq-go
       unzip zip p7zip unrar file rsync
       openssl gnupg openssh lsof socat
-      tmux zoxide htop btop pciutils usbutils
+      tmux htop btop pciutils usbutils
 
       # Git / colaboración
       gh git-lfs

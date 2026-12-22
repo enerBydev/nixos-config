@@ -84,6 +84,8 @@ El flake MUST exponer: `nixosConfigurations.<host>`, `nixosModules.<n>`,
 - `home-manager.inputs.nixpkgs.follows = "nixpkgs"` MUST estar fijado.
 - Standalone MAY existir solo para desarrollo o hosts no-NixOS.
 - Los módulos HM MUST vivir en `modules/home/` y no contener hardware/boot.
+- Regla de propiedad: NixOS es dueño de la cuenta (`users.users.*`), el shell de login (`users.users.<u>.shell`, `programs.zsh.enable`), servicios, boot y hardware; Home Manager es dueño de dotfiles, integraciones de shell interactivo y paquetes de usuario.
+- Un programa MUST tener una sola fuente de configuración. Si se define en ambas capas, la duplicación MUST documentarse con su motivo (p. ej. zsh: NixOS habilita el login shell y HM genera `~/.zshrc`).
 
 ## SPEC-08. Secretos
 
