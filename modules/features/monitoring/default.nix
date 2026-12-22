@@ -18,8 +18,27 @@
           listenAddress = "127.0.0.1";
         };
 
-        # Reglas de alerta básicas. El módulo las valida con promtool al
-        # construir, así que un YAML inválido rompe el build, no el arranque.
+        # Objetivos que Prometheus scrapea directamente. Son los que permiten
+        # detectar la caída del propio Alloy o de Prometheus: si dependieran
+        # del remote write de Alloy, la serie up desaparecería con el servicio
+        # caído y la alerta nunca podría dispararse.
+        scrapeConfigs = [
+          {
+            job_name = "prometheus";
+            static_configs = [
+              { targets = [ "127.0.0.1:9090" ]; }
+            ];
+          }
+          {
+            job_name = "alloy";
+            static_configs = [
+              { targets = [ "127.0.0.1:12345" ]; }
+            ];
+          }
+        ];
+
+        # Reglas de alerta. El módulo las valida con promtool al construir, así
+        # que un YAML inválido rompe el build, no el arranque.
         rules = [
           ''
             groups:
@@ -33,6 +52,53 @@
                     annotations:
                       summary: "Instancia {{ $labels.instance }} caída"
                       description: "El job {{ $labels.job }} no responde desde hace 5 minutos."
+
+              # Nombres de job reales, no inventados: Alloy pone al scrape de
+              # node exporter el nombre completo de su componente
+              # (prometheus.scrape.node) y los jobs alloy/prometheus se
+              # declaran arriba en scrapeConfigs.
+              - name: infrastructure
+                rules:
+                  - alert: NodeExporterDown
+                    expr: up{job="prometheus.scrape.node"} == 0
+                    for: 5m
+                    labels:
+                      severity: critical
+                    annotations:
+                      summary: "node exporter caído"
+                      description: "Alloy no puede scrapear node exporter (up == 0) desde hace 5 minutos."
+
+                  - alert: AlloyDown
+                    expr: up{job="alloy"} == 0
+                    for: 5m
+                    labels:
+                      severity: critical
+                    annotations:
+                      summary: "Alloy caído"
+                      description: "Prometheus no puede scrapear Alloy (127.0.0.1:12345) desde hace 5 minutos: se pierden logs y métricas."
+
+                  - alert: PrometheusSelfMissing
+                    expr: absent(up{job="prometheus"})
+                    for: 5m
+                    labels:
+                      severity: critical
+                    annotations:
+                      summary: "Prometheus no se está scrapeando a sí mismo"
+                      description: "Falta la serie up del job prometheus: el self-scrape no está configurado o Prometheus está caído."
+
+                  - alert: FilesystemAlmostFull
+                    expr: (node_filesystem_avail_bytes{fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay"}) < 0.10
+                    for: 15m
+                    labels:
+                      severity: warning
+                    annotations:
+                      summary: "Filesystem {{ $labels.mountpoint }} casi lleno"
+                      description: "Queda menos del 10% libre en {{ $labels.mountpoint }} ({{ $labels.device }}) desde hace 15 minutos."
+
+                  # GrafanaBackupFailed no se define a propósito: node exporter
+                  # no tiene habilitado el colector systemd, así que no existe
+                  # node_systemd_unit_state para grafana-backup.service. El
+                  # backup se verifica en el VM test y con systemctl status.
           ''
         ];
 
