@@ -6,9 +6,10 @@
       lib.mkEnableOption "impermanencia del root con /persist";
 
     config = lib.mkIf config.my.impermanence.enable {
-      # Requiere un subvolumen (o partición) montado en /persist: todo lo que
-      # no se declare aquí se pierde en cada arranque. No se activa en
-      # enerbyvm porque la VM no tiene /persist; ver docs/public/runbooks/backup.md.
+      # Requiere un subvolumen (o partición) montado en /persist. Este módulo
+      # solo aporta los bind mounts del estado declarado: aún no hay wipe ni
+      # rollback del root (pendiente, ver runbook de backup). /home y /nix
+      # viven en subvolúmenes propios y no se declaran completos aquí.
       environment.persistence."/persist" = {
         hideMounts = true;
 
@@ -18,8 +19,27 @@
           "/var/lib/systemd/coredump"
           # Contraseña del repositorio restic y su estado.
           "/var/lib/restic"
+          # Repositorio local de QA y snapshots de Grafana.
+          "/var/backup"
           # Claves de host de SSH.
           "/etc/ssh"
+          # Clave age del host usada por sops-nix.
+          "/var/lib/sops-nix"
+          # Token de la caché Attic (cliente).
+          "/var/lib/attic"
+          # Estado de los servicios desplegados en enerbyvm. ntfy, Alertmanager,
+          # Alloy y atticd usan DynamicUser: systemd expone /var/lib/<nombre>
+          # como symlink a /var/lib/private/<nombre>, así que se persiste la
+          # ruta real (verificado con systemctl show -p StateDirectory).
+          "/var/lib/private/ntfy-sh"
+          "/var/lib/private/alertmanager"
+          "/var/lib/private/alloy"
+          "/var/lib/private/atticd"
+          # Prometheus no es DynamicUser: su stateDir por defecto en nixpkgs
+          # es "prometheus2" (/var/lib/prometheus2).
+          "/var/lib/prometheus2"
+          "/var/lib/grafana"
+          "/var/lib/loki"
         ];
 
         files = [
@@ -34,10 +54,8 @@
             "Videos"
             "Music"
             ".ssh"
+            ".config/sops"
             ".local/share"
-          ];
-          files = [
-            ".config/sops/age/keys.txt"
           ];
         };
       };
