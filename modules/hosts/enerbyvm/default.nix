@@ -16,6 +16,7 @@
       firefox
       packages
       monitoring
+      monitoring-backup
     ];
 
     # QA del slice de observabilidad (#27): el stack corre aquí solo para

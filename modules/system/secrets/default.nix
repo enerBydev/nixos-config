@@ -12,6 +12,22 @@
         mode = "0400";
         neededForUsers = true;
       };
+      # Secretos del stack de observabilidad. Solo se declaran si monitoring
+      # está activo, porque el usuario grafana lo crea ese módulo.
+      sops.secrets.grafana-admin-password =
+        lib.mkIf (lib.attrByPath [ "my" "monitoring" "enable" ] false config)
+          {
+            mode = "0400";
+            owner = "grafana";
+            group = "grafana";
+          };
+      sops.secrets.grafana-secret-key =
+        lib.mkIf (lib.attrByPath [ "my" "monitoring" "enable" ] false config)
+          {
+            mode = "0400";
+            owner = "grafana";
+            group = "grafana";
+          };
     };
   };
 }

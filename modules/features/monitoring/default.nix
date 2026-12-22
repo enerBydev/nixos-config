@@ -17,14 +17,143 @@
           enable = true;
           listenAddress = "127.0.0.1";
         };
+
+        # Reglas de alerta básicas. El módulo las valida con promtool al
+        # construir, así que un YAML inválido rompe el build, no el arranque.
+        rules = [
+          ''
+            groups:
+              - name: basic
+                rules:
+                  - alert: InstanceDown
+                    expr: up == 0
+                    for: 5m
+                    labels:
+                      severity: critical
+                    annotations:
+                      summary: "Instancia {{ $labels.instance }} caída"
+                      description: "El job {{ $labels.job }} no responde desde hace 5 minutos."
+          ''
+        ];
+
+        # Alertmanager local en 9093.
+        alertmanagers = [
+          {
+            static_configs = [
+              { targets = [ "127.0.0.1:9093" ]; }
+            ];
+          }
+        ];
+      };
+
+      services.prometheus.alertmanager = {
+        enable = true;
+        listenAddress = "127.0.0.1";
+        configuration = {
+          route = {
+            receiver = "ntfy";
+            group_by = [
+              "alertname"
+              "instance"
+            ];
+            group_wait = "30s";
+            group_interval = "5m";
+            repeat_interval = "4h";
+          };
+          receivers = [
+            {
+              name = "ntfy";
+              webhook_configs = [
+                {
+                  # Puente alertmanager-ntfy (escucha en 127.0.0.1:8000).
+                  url = "http://127.0.0.1:8000/hook";
+                  send_resolved = true;
+                }
+              ];
+            }
+          ];
+        };
+      };
+
+      # Puente Alertmanager -> ntfy: convierte el webhook en un mensaje ntfy.
+      services.prometheus.alertmanager-ntfy = {
+        enable = true;
+        settings = {
+          http.addr = "127.0.0.1:8000";
+          ntfy = {
+            baseurl = "http://127.0.0.1:2586";
+            # Topic de QA, documentado en el runbook. No es un secreto: ntfy
+            # solo escucha en localhost y cualquiera con acceso al host puede
+            # suscribirse.
+            notification.topic = "enerbyvm-qa-alerts";
+          };
+        };
+      };
+
+      # ntfy solo en localhost, sin auth: suficiente para el QA de la VM.
+      services.ntfy-sh = {
+        enable = true;
+        settings = {
+          base-url = "http://127.0.0.1:2586";
+          listen-http = "127.0.0.1:2586";
+        };
       };
 
       services.grafana = {
         enable = true;
-        settings.server.http_addr = "127.0.0.1";
-        # QA: clave heredada de Grafana, solo válida para la VM. Antes del
-        # servidor real debe venir de sops con file provider ($__file{...}).
-        settings.security.secret_key = "grafana-example-key-redacted";
+        settings = {
+          server.http_addr = "127.0.0.1";
+          security = {
+            admin_user = "admin";
+            # File provider de Grafana: la contraseña y la clave de firma se
+            # leen de /run/secrets (sops-nix), nunca del store de Nix.
+            admin_password = "$__file{/run/secrets/grafana-admin-password}";
+            secret_key = "$__file{/run/secrets/grafana-secret-key}";
+          };
+        };
+
+        # Datasources por código, apuntando a los servicios locales.
+        provision.datasources.settings = {
+          apiVersion = 1;
+          datasources = [
+            {
+              name = "Prometheus";
+              type = "prometheus";
+              uid = "prometheus";
+              access = "proxy";
+              url = "http://127.0.0.1:9090";
+              isDefault = true;
+              editable = false;
+              jsonData.timeInterval = "15s";
+            }
+            {
+              name = "Loki";
+              type = "loki";
+              uid = "loki";
+              access = "proxy";
+              url = "http://127.0.0.1:3100";
+              editable = false;
+            }
+          ];
+        };
+
+        # Dashboards por código: el provider vigila ./dashboards y no permite
+        # ediciones desde la UI (lo que se edite en la UI no sobrevive).
+        provision.dashboards.settings = {
+          apiVersion = 1;
+          providers = [
+            {
+              name = "nixos";
+              orgId = 1;
+              folder = "NixOS";
+              type = "file";
+              disableDeletion = true;
+              allowUiUpdates = false;
+              updateIntervalSeconds = 30;
+              options.path = ./dashboards;
+            }
+          ];
+        };
       };
 
       services.loki = {
