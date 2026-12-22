@@ -17,6 +17,8 @@
       boot.loader.grub.device =
         lib.mkIf (config.my.boot.grubDevice != "") config.my.boot.grubDevice;
       boot.loader.grub.useOSProber = true;
+      # Acota las entradas de GRUB para no llenar la partición de /boot.
+      boot.loader.grub.configurationLimit = 10;
       boot.loader.grub.fsIdentifier = "provided"; # TODO(R2): revisar auditoría NC-10.
 
       powerManagement.enable = true;

@@ -85,8 +85,9 @@ solo la generación.
 
 - `nix.gc` borra generaciones de más de 30 días, semanalmente
   (`modules/system/core/nix.nix`). Pasado ese plazo no hay rollback local.
-- No hay `boot.loader.grub.configurationLimit` configurado: las entradas de
-  arranque pueden llenar `/boot`.
+- `boot.loader.grub.configurationLimit = 10`: GRUB conserva como máximo 10
+  generaciones. Si necesitas volver a una anterior a esas 10, ya no estará en
+  el menú; el resto se poda al reconstruir.
 - No hay snapshots btrfs automatizados: ADR-0017 los contempla, no están
   implementados.
 - El rollback es por host. `enerbyvm` y una máquina física no comparten
