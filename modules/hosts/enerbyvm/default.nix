@@ -9,6 +9,7 @@
       network
       cache
       atticd
+      headscale
       sops
       cosmic
       printing
@@ -54,6 +55,14 @@
     # estado presembrado; solo sobrevive lo declarado en el módulo.
     my.impermanence.enable = true;
 
+    # Estado de la malla: base de datos y claves de Headscale, más la
+    # identidad del cliente Tailscale. Sin esto se pierden nodos y claves en
+    # cada arranque.
+    environment.persistence."/persist".directories = [
+      "/var/lib/headscale"
+      "/var/lib/tailscale"
+    ];
+
     # Contraseña QA (documentada en el runbook) y datos de prueba del restore.
     systemd.tmpfiles.rules = [
       "d /var/lib/restic 0700 root root -"
@@ -70,6 +79,10 @@
     my.atticd.enable = true;
     my.atticd.publicKey = "enerby:sgdX+3x5+W+s0Lw+MUziziQAcvBvTl3Of0uvjKzsKhM=";
     my.cache.attic.enable = lib.mkDefault false;
+
+    # QA de la malla zero-trust (#29): Headscale (8081, loopback) y cliente
+    # Tailscale en el propio host como nodo de prueba. Aún sin desplegar.
+    my.headscale.enable = true;
   };
 
   flake.nixosConfigurations.enerbyvm = inputs.nixpkgs.lib.nixosSystem {

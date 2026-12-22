@@ -32,6 +32,7 @@ antes el host y el dispositivo.
 | [Binary cache](binary-cache.md) | Desplegar Attic, generar claves y tokens, retención y GC. | [Previsto, no desplegado] |
 | [Install host](install-host.md) | Instalar o reinstalar una máquina. | Manual [Hoy]; nixos-anywhere + disko previsto |
 | [Observability](observability.md) | Métricas, logs, dashboards y backup de Grafana. | QA en enerbyvm [Hoy]; servidor real previsto |
+| [Mesh](mesh.md) | Malla zero-trust con Headscale y cliente Tailscale. | [Previsto, no probado] |
 | [Supply chain](supply-chain.md) | SBOM CycloneDX y reporte de vulnerabilidades del cierre de un host. | SBOM [Hoy]; vulnix depende de NVD |
 
 ## Ruta rápida
