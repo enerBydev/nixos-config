@@ -80,9 +80,18 @@
     my.atticd.publicKey = "enerby:sgdX+3x5+W+s0Lw+MUziziQAcvBvTl3Of0uvjKzsKhM=";
     my.cache.attic.enable = lib.mkDefault false;
 
-    # QA de la malla zero-trust (#29): Headscale (8081, loopback) y cliente
-    # Tailscale en el propio host como nodo de prueba. Aún sin desplegar.
+    # QA de la malla zero-trust (#29): Headscale y cliente Tailscale en el
+    # propio host como nodo de prueba. El módulo escucha en loopback por
+    # defecto; este host lo abre a la LAN (abajo).
     my.headscale.enable = true;
+
+    # QA LAN (#29b): extender la malla al segmento 192.168.122.0/24 de la VM.
+    # Headscale escucha en todas las interfaces y se anuncia con la IP de la
+    # LAN de enerbyvm; el firewall abre SOLO el puerto de control TCP 8081.
+    # Es HTTP sin TLS: solo válido para la LAN de QA (ver runbook mesh).
+    my.headscale.address = "0.0.0.0";
+    my.headscale.serverUrl = "http://192.0.2.10:8081";
+    networking.firewall.allowedTCPPorts = [ 8081 ];
   };
 
   flake.nixosConfigurations.enerbyvm = inputs.nixpkgs.lib.nixosSystem {
