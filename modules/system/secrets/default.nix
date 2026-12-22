@@ -37,6 +37,12 @@
       sops.secrets.ntfy-bridge-auth =
         lib.mkIf (lib.attrByPath [ "my" "monitoring" "enable" ] false config)
           { sopsFile = ./ntfy.yaml; };
+      # Secreto HS256 del servidor Attic. Fichero propio (atticd.yaml) porque
+      # se creó después que secrets.yaml. root lo consume como EnvironmentFile
+      # de atticd y de atticd-atticadm; nunca entra en el store.
+      sops.secrets.atticd-env =
+        lib.mkIf (lib.attrByPath [ "my" "atticd" "enable" ] false config)
+          { sopsFile = ./atticd.yaml; };
     };
   };
 }
