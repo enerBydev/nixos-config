@@ -101,6 +101,14 @@
     # CA en cada cliente (ver runbook mesh); es una CA de QA, no pública.
     my.headscale.tls.enable = true;
     my.headscale.serverUrl = "https://192.0.2.10:8081";
+
+    # Política ACL de mínimo privilegio (#29e), validada con
+    # `headscale policy check`. Los nodos sin tag no casan con las reglas de
+    # tag y su tráfico de malla queda denegado (allow-all solo era el
+    # default sin política); la conexión al plano de control no se ve
+    # afectada. Ver docs/public/runbooks/mesh.md.
+    my.headscale.policyFile = ../../features/headscale/policy.hujson;
+
     networking.firewall.allowedTCPPorts = [ 8081 ];
   };
 
