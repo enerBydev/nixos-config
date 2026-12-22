@@ -25,14 +25,30 @@
         services.grafana.settings.security.secret_key = lib.mkForce "qa-secret-key";
 
         # QA: sin sops no existen las credenciales reales de ntfy. Valores de
-        # QA explícitos (nunca secretos reales): token fijo y hash bcrypt de
-        # una contraseña descartada que no se usa (la autenticación es por
-        # token, sin bcrypt en cada petición).
-        services.ntfy-sh.environmentFile = lib.mkForce (pkgs.writeText "ntfy-auth-env-qa" ''
-          NTFY_AUTH_USERS=alertmanager:$2b$12$S5rUOx12WUGIrgwc.y24kOBGA0MtDD4KIfcvaooblpC4GQkxhrmia:user
-          NTFY_AUTH_TOKENS=alertmanager:tk_qa000000000000000000000000000
-          NTFY_AUTH_ACCESS=alertmanager:enerbyvm-qa-alerts:read-write
-        '');
+        # QA explícitos (nunca secretos reales): token fijo. ntfy exige que el
+        # usuario esté aprovisionado (con hash bcrypt) antes de aceptar tokens
+        # o ACL, así que el hash se genera en el arranque de la VM desde una
+        # contraseña aleatoria que se descarta: no queda ningún hash inerte en
+        # el repo ni en el store, y la autenticación probada es solo por token.
+        systemd.services.ntfy-auth-qa = {
+          before = [ "ntfy-sh.service" ];
+          requiredBy = [ "ntfy-sh.service" ];
+          script = ''
+            umask 077
+            hash="$(${pkgs.mkpasswd}/bin/mkpasswd -m bcrypt -R 10 "$(head -c 32 /dev/urandom | base64 -w0)")"
+            {
+              printf 'NTFY_AUTH_USERS=alertmanager:%s:user\n' "$hash"
+              printf 'NTFY_AUTH_TOKENS=alertmanager:tk_qa000000000000000000000000000\n'
+              printf 'NTFY_AUTH_ACCESS=alertmanager:enerbyvm-qa-alerts:read-write\n'
+            } > /run/ntfy-auth-env
+            chmod 600 /run/ntfy-auth-env
+          '';
+          serviceConfig = {
+            Type = "oneshot";
+            RemainAfterExit = true;
+          };
+        };
+        services.ntfy-sh.environmentFile = lib.mkForce "/run/ntfy-auth-env";
         services.prometheus.alertmanager-ntfy.extraConfigFiles = lib.mkForce [
           (pkgs.writeText "alertmanager-ntfy-auth-qa.yml" ''
             ntfy:
@@ -152,11 +168,6 @@
         machine.wait_for_open_port(8000)
         machine.wait_for_open_port(2586)
 
-        # Auth de ntfy activa: sin credenciales no se puede leer el topic.
-        machine.succeed(
-            "test \"$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:2586/enerbyvm-qa-alerts/json?poll=1')\" != 200"
-        )
-
         # La serie up del scrape de Alloy debe existir y valer 1 antes de
         # tumbar nada: un up == 0 temprano sería un falso positivo.
         machine.wait_until_succeeds(
@@ -186,6 +197,15 @@
         assert '"priority":4' in firing, firing
         assert "red_circle" in firing, firing
         assert "Resolved" not in firing, firing
+
+        # Auth de ntfy activa sobre el topic ya existente: sin credenciales
+        # debe responder 401/403. Comprobarlo antes de que el topic exista y
+        # solo exigir != 200 daría un falso positivo con 404 o con 000
+        # (conexión rechazada).
+        anon_code = machine.succeed(
+            "curl -o /dev/null -s -w '%{http_code}' 'http://127.0.0.1:2586/enerbyvm-qa-alerts/json?poll=1'"
+        ).strip()
+        assert anon_code in ("401", "403"), f"acceso anónimo inesperado: {anon_code}"
 
         # Resolución: al volver node exporter la regla deja de disparar.
         # El push "Resolved" de ntfy no se espera: Alertmanager respeta

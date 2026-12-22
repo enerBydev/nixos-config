@@ -113,7 +113,8 @@ Grafana se verifica en el VM test (`vm-enerbyvm`) y a mano con
 
 El acceso anónimo está denegado (`auth-default-access: deny-all`). Existe un
 solo usuario, `alertmanager`, con ACL `read-write` sobre
-`enerbyvm-qa-alerts`. Las credenciales las instala sops-nix:
+`enerbyvm-qa-alerts`. En producción las credenciales las instala
+sops-nix:
 
 - `ntfy-auth-env` (`/run/secrets/ntfy-auth-env`): fichero de entorno de
   systemd con `NTFY_AUTH_USERS`, `NTFY_AUTH_TOKENS` y `NTFY_AUTH_ACCESS`.
@@ -158,8 +159,9 @@ recorre alerta -> Alertmanager -> puente -> ntfy (issue #27h). Con
 2. Para `prometheus-node-exporter.service`.
 3. Espera que `http://127.0.0.1:9093/api/v2/alerts` liste la alerta
    `QAAlertPathTest`.
-4. Comprueba que sin credenciales el topic QA no devuelve 200 y lee
-   el cache con
+4. Con el topic ya existente, comprueba que sin credenciales responde
+   401/403 (no basta con «no 200»: un 404 también lo sería) y lee el cache
+   con
    `curl -s -H 'Authorization: Bearer ...' 'http://127.0.0.1:2586/enerbyvm-qa-alerts/json?poll=1'`
    (poll no consume), verificando `"priority":4`, el tag `red_circle` y el
    título tomado de la anotación `summary`.
@@ -180,9 +182,11 @@ producción:
   unos minutos después.
 - El test no tiene la clave age del host, así que sustituye las
   credenciales de sops por valores de QA: token fijo
-  `tk_qa000000000000000000000000000` y un hash bcrypt de una contraseña
-  descartada. La autenticación es por token (sin bcrypt por petición), que
-  es lo que mantiene el test rápido en la VM.
+  `tk_qa000000000000000000000000000`. ntfy exige que el usuario esté
+  aprovisionado (hash bcrypt) antes de aceptar tokens o ACL, así que el
+  test genera en el arranque de la VM un hash desde una contraseña
+  aleatoria que se descarta; la autenticación del camino probado es solo
+  por token. En producción el fichero de entorno lo instala sops.
 
 Reproducirlo:
 
@@ -299,5 +303,6 @@ Si Loki no recibe logs, revisa que el usuario de Alloy pueda leer el journal
 - [Hoy] camino alerta -> Alertmanager -> ntfy probado en el VM test
   `vm-enerbyvm`, incluida la resolución.
 - [Previsto, no probado] servidor real en `enerbyservice`.
-- [Hoy] ntfy exige token (sops) y tiene retención de 24h.
+- [Hoy] ntfy exige token: en producción lo instala sops; el VM test
+  usa un token QA fijo. Retención de 24h.
 - Pendiente: dashboards con grafonnet y backup fuera del host.
