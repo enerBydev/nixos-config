@@ -1,29 +1,62 @@
 { ... }: {
-  flake.nixosModules.monitoring-backup = { pkgs, ... }: {
-    # Backup local de Grafana: copia consistente de SQLite (sin parar el
-    # servicio) y retención de 7 días. No requiere servidor externo.
-    systemd.services.grafana-backup = {
-      description = "Backup de la base SQLite de Grafana";
-      unitConfig.ConditionPathExists = "/var/lib/grafana/grafana.db";
-      serviceConfig = {
-        Type = "oneshot";
-        ExecStart = pkgs.writeShellScript "grafana-backup" ''
-          set -euo pipefail
-          ${pkgs.coreutils}/bin/install -d -m 0700 /var/backup/grafana
-          ${pkgs.sqlite}/bin/sqlite3 /var/lib/grafana/grafana.db \
-            ".backup '/var/backup/grafana/grafana-$(${pkgs.coreutils}/bin/date +%F).db'"
-          ${pkgs.findutils}/bin/find /var/backup/grafana -type f -name 'grafana-*.db' -mtime +7 -delete
-        '';
-      };
-    };
+  flake.nixosModules.monitoring-backup = { config, lib, pkgs, ... }:
+    let
+      # Ruta real de la base: desde Grafana 13 vive en
+      # ${config.services.grafana.dataDir}/data/grafana.db, no en la raíz de
+      # dataDir. Se deriva de la opción para no hardcodearla.
+      databasePath = config.services.grafana.settings.database.path;
+      backupDir = "/var/backup/grafana";
+      retentionDays = 7;
+    in {
+      # Backup local de Grafana: copia consistente de SQLite (sin parar el
+      # servicio) y retención de 7 días. No requiere servidor externo.
+      systemd.tmpfiles.rules = [
+        "d ${backupDir} 0700 root root -"
+      ];
 
-    systemd.timers.grafana-backup = {
-      wantedBy = [ "timers.target" ];
-      timerConfig = {
-        OnCalendar = "daily";
-        Persistent = true;
-        RandomizedDelaySec = "15m";
+      systemd.services.grafana-backup = {
+        description = "Backup de la base SQLite de Grafana";
+        # Sin ConditionPathExists: si la base no existe, el servicio falla de
+        # forma visible (systemctl status) en vez de quedar desactivado en
+        # silencio para siempre.
+        serviceConfig = {
+          Type = "oneshot";
+          # El snapshot de sqlite3 hereda este umask: solo root puede leerlo.
+          UMask = "0077";
+          ExecStart = pkgs.writeShellScript "grafana-backup" ''
+            set -euo pipefail
+
+            db=${lib.escapeShellArg (toString databasePath)}
+            dir=${lib.escapeShellArg backupDir}
+            snapshot="$dir/grafana-$(${pkgs.coreutils}/bin/date +%F).db"
+            partial="$snapshot.partial"
+
+            if [ ! -f "$db" ]; then
+              echo "grafana-backup: no existe la base $db" >&2
+              exit 1
+            fi
+
+            ${pkgs.coreutils}/bin/rm -f "$partial"
+            trap '${pkgs.coreutils}/bin/rm -f "$partial"' EXIT
+            # .backup es consistente en caliente; el mv final es atómico.
+            ${pkgs.sqlite}/bin/sqlite3 "$db" ".backup '$partial'"
+            ${pkgs.coreutils}/bin/mv -f "$partial" "$snapshot"
+            trap - EXIT
+
+            # Retención explícita: borra snapshots con más de 7 días.
+            ${pkgs.findutils}/bin/find "$dir" -type f -name 'grafana-*.db' \
+              -mtime +${toString retentionDays} -delete
+          '';
+        };
+      };
+
+      systemd.timers.grafana-backup = {
+        wantedBy = [ "timers.target" ];
+        timerConfig = {
+          OnCalendar = "daily";
+          Persistent = true;
+          RandomizedDelaySec = "15m";
+        };
       };
     };
-  };
 }

@@ -24,7 +24,7 @@ Todo escucha en `127.0.0.1`; ningún módulo abre puertos en el firewall.
 
 | Servicio | Puerto | Función | Datos |
 |---|---|---|---|
-| Grafana | 3000 | UI y dashboards | `/var/lib/grafana` (`grafana.db`) |
+| Grafana | 3000 | UI y dashboards | `/var/lib/grafana` (`data/grafana.db`) |
 | Prometheus | 9090 | Métricas (retención 30d) | `/var/lib/prometheus2` |
 | node exporter | 9100 | Métricas del host | — |
 | Loki | 3100 HTTP / 9096 gRPC | Logs (retención 30d) | `/var/lib/loki` |
@@ -113,7 +113,7 @@ Alerta en curso: `http://127.0.0.1:9090/alerts`; silencios y estado:
 - Loki: `limits_config.retention_period = "30d"` más el compactor con
   `retention_enabled = true` (sin compactor la retención no se aplica).
 - Grafana no retiene métricas; guarda configuración y dashboards en
-  `grafana.db`.
+  `/var/lib/grafana/data/grafana.db`.
 
 ADR-0010 avisa del riesgo de crecimiento sin límite. Ahora está acotado, pero
 vigila el disco:
@@ -126,9 +126,11 @@ du -sh /var/lib/prometheus2 /var/lib/loki /var/lib/grafana /var/lib/alertmanager
 
 Qué respaldar:
 
-- `/var/lib/grafana/grafana.db`: usuarios, API keys, anotaciones y
-  dashboards creados desde la UI.
-- `/var/lib/grafana/data`: imágenes y ficheros subidos, si existen.
+- `/var/lib/grafana/data/grafana.db`: usuarios, API keys, anotaciones y
+  dashboards creados desde la UI. Desde Grafana 13 la base vive en
+  `data/`, no en la raíz de `/var/lib/grafana`.
+- `/var/lib/grafana/data`: imágenes y ficheros subidos, si existen (además
+  de la base).
 - La age key del host (ver `key-custody.md`): sin ella no se descifran los
   secretos. Los secretos en sí están cifrados en git
   (`modules/system/secrets/secrets.yaml`); no se copian de `/run`.
@@ -139,7 +141,10 @@ es desplegar la configuración, no restaurar la base de datos.
 
 Timer local (sin servidor externo): `grafana-backup.timer` corre a diario
 `sqlite3 .backup` (copia consistente en caliente) y guarda
-`/var/backup/grafana/grafana-YYYY-MM-DD.db` con retención de 7 días:
+`/var/backup/grafana/grafana-YYYY-MM-DD.db` (0600, solo root) con retención
+de 7 días: se borran los snapshots con más de 7 días. El directorio lo crea
+`systemd.tmpfiles`. Si la base no existe, el servicio falla de forma visible
+en `systemctl status` en lugar de saltarse en silencio.
 
 ```bash
 systemctl list-timers grafana-backup.timer
@@ -151,8 +156,10 @@ Restaurar:
 
 ```bash
 sudo systemctl stop grafana
-sudo cp /var/backup/grafana/grafana-2026-12-21.db /var/lib/grafana/grafana.db
-sudo chown grafana:grafana /var/lib/grafana/grafana.db
+sudo cp /var/backup/grafana/grafana-2026-12-21.db /var/lib/grafana/data/grafana.db
+sudo chown grafana:grafana /var/lib/grafana/data/grafana.db
+# WAL/SHM de la base anterior: si se quedan, sqlite los reproduce.
+sudo rm -f /var/lib/grafana/data/grafana.db-wal /var/lib/grafana/data/grafana.db-shm
 sudo systemctl start grafana
 curl -s http://127.0.0.1:3000/api/health
 ```
