@@ -1,7 +1,7 @@
 ---
 status: draft
-version: 0.3.0
-updated: 2026-12-21
+version: 0.3.1
+updated: 2026-12-22
 owner: enerby
 ---
 
@@ -40,23 +40,33 @@ Alloy envía las métricas del node exporter a Prometheus con remote write
 ## Sondas HTTP (blackbox)
 
 `services.prometheus.exporters.blackbox` comprueba que los endpoints
-responden. Prometheus scrapea `/probe` con `module=http_2xx` y el
-relabeling estándar pasa la URL del target a `__param_target` (y la conserva
-como label `instance`); la dirección scrapeada es `127.0.0.1:9115`.
+responden. Prometheus scrapea `/probe` y el relabeling estándar pasa la URL
+del target a `__param_target` (y la conserva como label `instance`); la
+dirección scrapeada es `127.0.0.1:9115`. Hay dos jobs con módulos separados:
 
-| Endpoint sondeado | Servicio |
-|---|---|
-| `http://127.0.0.1:3000` | Grafana |
-| `http://127.0.0.1:8080` | Attic |
-| `https://127.0.0.1:8081/health` | Headscale |
+- `blackbox` (`http_2xx`, valida TLS): Grafana y Attic.
+- `blackbox-insecure` (`http_2xx_insecure`, solo si
+  `my.monitoring.blackbox.insecureSkipVerify` está activo): Headscale.
+
+| Job | Endpoint sondeado | Servicio |
+|---|---|---|
+| `blackbox` | `http://127.0.0.1:3000/api/health` | Grafana |
+| `blackbox` | `http://127.0.0.1:8080` | Attic |
+| `blackbox-insecure` | `https://127.0.0.1:8081/health` | Headscale |
+
+Grafana se sondea en `/api/health`, no en `/`: la raíz responde 302 hacia
+`/login` y `http_2xx` sigue redirects, así que `/` podría devolver 200 sin
+probar el endpoint de salud real.
 
 **Límite de QA:** la sonda de Headscale usa
 `tls_config.insecure_skip_verify = true` porque en `enerbyvm` sirve un
 certificado de CA local autofirmada (#29c). Se activa solo con
 `my.monitoring.blackbox.insecureSkipVerify` en el host de QA; el default es
-`false` y en producción debe validarse el certificado. Además, al estar en el
-módulo `http_2xx`, la desactivación afecta a cualquier sonda HTTPS de ese
-módulo mientras esté activa.
+`false` y en producción debe validarse el certificado. El skip está aislado
+en `http_2xx_insecure` y el job `blackbox-insecure`: no afecta a
+`http_2xx` ni a futuras sondas HTTPS. Sin la opción (producción) Headscale
+no se sondea; cuando su TLS sea válido debe moverse al job `blackbox` con
+`http_2xx`.
 
 ## Acceso por túnel SSH
 
@@ -114,7 +124,7 @@ Reglas de Prometheus (grupos `basic` e `infrastructure`):
 | `AlloyDown` | `up{job="alloy"} == 0` | 5m | critical |
 | `PrometheusSelfMissing` | `absent(up{job="prometheus"})` | 5m | critical |
 | `FilesystemAlmostFull` | `min by (instance, device) (avail / size) < 0.10` (una alerta por dispositivo; sin pseudo-fs ni solo lectura) | 15m | warning |
-| `BlackboxProbeFailed` | `probe_success == 0` | 5m | critical |
+| `BlackboxProbeFailed` | `probe_success{job=~"blackbox.*"} == 0` | 5m | critical |
 
 El job de node exporter es `prometheus.scrape.node`: Alloy usa por defecto el
 nombre completo del componente, no un `job_name` elegido a mano. Los jobs
@@ -337,8 +347,9 @@ Si Loki no recibe logs, revisa que el usuario de Alloy pueda leer el journal
   Alertmanager + ntfy y backup local de Grafana.
 - [Hoy] camino alerta -> Alertmanager -> ntfy probado en el VM test
   `vm-enerbyvm`, incluida la resolución.
-- [Hoy] sondas HTTP con blackbox exporter para Grafana, Attic y Headscale;
-  la de Headscale desactiva la verificación TLS solo en QA.
+- [Hoy] sondas HTTP con blackbox exporter para Grafana, Attic y Headscale
+  en jobs separados (`blackbox` y `blackbox-insecure`); la de Headscale
+  desactiva la verificación TLS solo en QA.
 - [Previsto, no probado] servidor real en `enerbyservice`.
 - [Hoy] ntfy exige token: en producción lo instala sops; el VM test
   usa un token QA fijo. Retención de 24h.
