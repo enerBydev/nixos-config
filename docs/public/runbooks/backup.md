@@ -112,9 +112,21 @@ Necesita `/dev/kvm` accesible por el usuario.
 `modules/system/impermanence/default.nix` (`flake.nixosModules.impermanence`)
 declara `my.impermanence.enable` (`false` por defecto) e importa el módulo
 NixOS de impermanence. Al activarlo define `environment.persistence."/persist"`
-con `/var/log`, `/var/lib/nixos`, `/var/lib/restic`, `/etc/ssh`,
-`/etc/machine-id` y los datos de usuario de `enerby`.
+con el estado que debe sobrevivir: logs, claves de host SSH y machine-id,
+`/var/lib/nixos`, restic, sops-nix, Attic (token y servidor), Grafana, Loki,
+ntfy, `/var/backup` y los datos de usuario de `enerby` (`.ssh`,
+`.config/sops`, `.local/share` y documentos). `/home` y `/nix` viven en
+subvolúmenes propios y no se persisten completos.
 
-**No está activo en `enerbyvm`**: la VM no tiene un subvolumen `/persist`
-montado. Activarlo exige crear el subvolumen (o partición), montarlo en
-`/persist` y solo entonces poner `my.impermanence.enable = true`.
+Está activo en `enerbyvm`, cuyo subvolumen `/persist` ya existe.
+`_hardware-configuration.nix` declara `fileSystems."/persist"` con el UUID de
+la raíz, `subvol=persist` y `neededForBoot = true`: se monta en stage 1 antes
+de los bind mounts. `/home` también es `neededForBoot` porque impermanence
+monta allí los datos de usuario.
+
+> **Pendiente: wipe/rollback del root.** Hoy impermanence solo aporta los bind
+> mounts del estado declarado; el root no se borra ni se reinicia a un snapshot
+> en cada arranque (la raíz de la VM monta el subvolumen btrfs superior, que no
+> se puede eliminar sin reinstalar). Hasta que exista ese wipe, lo no declarado
+> sigue en el root y sobrevive a los reinicios: no dar por hecho que el sistema
+> ya es efímero.

@@ -46,9 +46,9 @@
       after = [ "grafana-backup.service" ];
     };
 
-    # Impermanence deshabilitado: la VM no tiene un subvolumen /persist.
-    # Se importa el módulo para cubrir su evaluación, pero no se activa.
-    my.impermanence.enable = false;
+    # Impermanence activo: la VM ya tiene /persist (subvolumen btrfs) con el
+    # estado presembrado; solo sobrevive lo declarado en el módulo.
+    my.impermanence.enable = true;
 
     # Contraseña QA (documentada en el runbook) y datos de prueba del restore.
     systemd.tmpfiles.rules = [

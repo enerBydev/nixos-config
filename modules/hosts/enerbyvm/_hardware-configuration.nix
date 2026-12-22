@@ -22,12 +22,25 @@
     { device = "/dev/disk/by-uuid/0d2eb73f-3736-44cd-96bb-17bf1a772bf3";
       fsType = "btrfs";
       options = [ "subvol=home" ];
+      # Impermanence persiste datos de usuario bajo /home: el filesystem
+      # efímero que los contiene debe estar disponible antes de los bind mounts.
+      neededForBoot = true;
     };
 
   fileSystems."/nix" =
     { device = "/dev/disk/by-uuid/0d2eb73f-3736-44cd-96bb-17bf1a772bf3";
       fsType = "btrfs";
       options = [ "subvol=nix" ];
+    };
+
+  # Impermanence monta el estado desde /persist en stage 1 (bind mounts
+  # neededForBoot): el subvolumen debe estar disponible antes, no heredarse
+  # del montaje del root. Es el mismo UUID que la raíz, subvolumen "persist".
+  fileSystems."/persist" =
+    { device = "/dev/disk/by-uuid/0d2eb73f-3736-44cd-96bb-17bf1a772bf3";
+      fsType = "btrfs";
+      options = [ "subvol=persist" ];
+      neededForBoot = true;
     };
 
   swapDevices =
