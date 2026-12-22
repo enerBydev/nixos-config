@@ -88,9 +88,14 @@
     # QA LAN (#29b): extender la malla al segmento 192.168.122.0/24 de la VM.
     # Headscale escucha en todas las interfaces y se anuncia con la IP de la
     # LAN de enerbyvm; el firewall abre SOLO el puerto de control TCP 8081.
-    # Es HTTP sin TLS: solo válido para la LAN de QA (ver runbook mesh).
     my.headscale.address = "0.0.0.0";
-    my.headscale.serverUrl = "http://192.0.2.10:8081";
+
+    # TLS autofirmado (#29c): ACME necesita el token de Cloudflare, que está
+    # bloqueado, así que Headscale sirve https con una CA local generada en la
+    # activación (persistida en /var/lib/headscale/tls). Hay que confiar en esa
+    # CA en cada cliente (ver runbook mesh); es una CA de QA, no pública.
+    my.headscale.tls.enable = true;
+    my.headscale.serverUrl = "https://192.0.2.10:8081";
     networking.firewall.allowedTCPPorts = [ 8081 ];
   };
 
