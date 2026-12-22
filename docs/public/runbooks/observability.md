@@ -1,6 +1,6 @@
 ---
 status: draft
-version: 0.1.0
+version: 0.2.0
 updated: 2026-12-21
 owner: enerby
 ---
@@ -15,8 +15,8 @@ owner: enerby
 ## Alcance
 
 Un solo stack de observabilidad para el host: métricas (Prometheus), logs
-(Loki) y visualización (Grafana), con Alloy como única ingesta. Este slice no
-incluye Alertmanager ni alertas ntfy.
+(Loki), visualización (Grafana), alertas (Alertmanager) y notificaciones (ntfy).
+Alloy es la única ingesta. Todo es QA de la VM: no hay servidor real todavía.
 
 ## Componentes y puertos
 
@@ -29,6 +29,9 @@ Todo escucha en `127.0.0.1`; ningún módulo abre puertos en el firewall.
 | node exporter | 9100 | Métricas del host | — |
 | Loki | 3100 HTTP / 9096 gRPC | Logs (retención 30d) | `/var/lib/loki` |
 | Alloy | 12345 | Ingesta: journal → Loki, node exporter → Prometheus | `/var/lib/alloy` |
+| Alertmanager | 9093 | Enrutado de alertas | `/var/lib/alertmanager` |
+| alertmanager-ntfy | 8000 | Puente webhook → ntfy | — |
+| ntfy | 2586 | Notificaciones push | `/var/lib/ntfy-sh` |
 
 Alloy envía las métricas del node exporter a Prometheus con remote write
 (`--web.enable-remote-write-receiver`), no con scrape directo.
@@ -40,15 +43,69 @@ Nunca se expone el stack a la red; se accede desde tu máquina:
 ```bash
 ssh -N -L 3000:127.0.0.1:3000 \
        -L 9090:127.0.0.1:9090 \
+       -L 9093:127.0.0.1:9093 \
        -L 3100:127.0.0.1:3100 \
+       -L 2586:127.0.0.1:2586 \
        enerby@enerbyvm
 ```
 
 Luego abre `http://127.0.0.1:3000` (Grafana), `http://127.0.0.1:9090`
-(Prometheus) y `http://127.0.0.1:3100/ready` (Loki).
+(Prometheus), `http://127.0.0.1:9093` (Alertmanager) y
+`http://127.0.0.1:3100/ready` (Loki).
 
-Grafana arranca con `admin` / `admin` en este QA: cambia la contraseña en el
-primer acceso. Antes del servidor real debe venir de sops.
+## Credenciales de Grafana
+
+El usuario es `admin` y la contraseña viene de sops
+(`grafana-admin-password`), no de `admin/admin`. La `secret_key` de Grafana
+también viene de sops (`grafana-secret-key`); ambas se leen en
+`/run/secrets` con el file provider de Grafana (`$__file{...}`).
+
+```bash
+sudo cat /run/secrets/grafana-admin-password
+```
+
+En la VM de QA el secreto se descifra en el arranque con la age key del host
+(`/var/lib/sops-nix/age.key`); sin esa key la VM no activa. No se usa
+`admin/admin` en ningún entorno.
+
+## Datasources y dashboards como código
+
+Datasources provisionados por `services.grafana.provision.datasources`:
+
+- Prometheus: `http://127.0.0.1:9090` (uid `prometheus`, por defecto).
+- Loki: `http://127.0.0.1:3100` (uid `loki`).
+
+El dashboard mínimo está versionado en
+`modules/features/monitoring/dashboards/node-overview.json` y el provider
+apunta a ese directorio con `allowUiUpdates = false` y
+`disableDeletion = true`. Para cambiarlo: edita el JSON y despliega; lo que se
+edite en la UI no sobrevive al siguiente arranque.
+
+## Alertas y ntfy
+
+- Regla de Prometheus `InstanceDown`: `up == 0` durante 5 minutos.
+- Alertmanager (9093) envía el webhook al puente alertmanager-ntfy
+  (`http://127.0.0.1:8000/hook`), que publica en ntfy
+  (`http://127.0.0.1:2586`).
+- Topic de QA: `enerbyvm-qa-alerts`. No es un secreto: ntfy solo escucha en
+  localhost y cualquiera con acceso al host puede suscribirse.
+
+Suscribirse (desde tu máquina, con el túnel abierto):
+
+```bash
+curl -s http://127.0.0.1:2586/enerbyvm-qa-alerts/json
+# o, si tienes ntfy instalado:
+ntfy subscribe enerbyvm-qa-alerts
+```
+
+Prueba manual (sin esperar a una alerta real):
+
+```bash
+curl -d "prueba de ntfy" http://127.0.0.1:2586/enerbyvm-qa-alerts
+```
+
+Alerta en curso: `http://127.0.0.1:9090/alerts`; silencios y estado:
+`http://127.0.0.1:9093`.
 
 ## Retención
 
@@ -62,16 +119,46 @@ ADR-0010 avisa del riesgo de crecimiento sin límite. Ahora está acotado, pero
 vigila el disco:
 
 ```bash
-du -sh /var/lib/prometheus2 /var/lib/loki /var/lib/grafana
+du -sh /var/lib/prometheus2 /var/lib/loki /var/lib/grafana /var/lib/alertmanager
 ```
 
 ## Backup de Grafana
 
-Qué guardar: `/var/lib/grafana` (`grafana.db` y `data/`) y, si existen,
-dashboards provisionados como código (grafonnet está previsto, aún no
-implementado).
+Qué respaldar:
 
-Copia consistente de SQLite en el QA (con el servicio parado):
+- `/var/lib/grafana/grafana.db`: usuarios, API keys, anotaciones y
+  dashboards creados desde la UI.
+- `/var/lib/grafana/data`: imágenes y ficheros subidos, si existen.
+- La age key del host (ver `key-custody.md`): sin ella no se descifran los
+  secretos. Los secretos en sí están cifrados en git
+  (`modules/system/secrets/secrets.yaml`); no se copian de `/run`.
+
+Por qué los dashboards ya son código: el provider de dashboards y los
+datasources se provisionan desde Nix con `allowUiUpdates = false`. Restaurarlos
+es desplegar la configuración, no restaurar la base de datos.
+
+Timer local (sin servidor externo): `grafana-backup.timer` corre a diario
+`sqlite3 .backup` (copia consistente en caliente) y guarda
+`/var/backup/grafana/grafana-YYYY-MM-DD.db` con retención de 7 días:
+
+```bash
+systemctl list-timers grafana-backup.timer
+sudo systemctl start grafana-backup.service   # ejecutar ahora
+ls -l /var/backup/grafana
+```
+
+Restaurar:
+
+```bash
+sudo systemctl stop grafana
+sudo cp /var/backup/grafana/grafana-2026-12-21.db /var/lib/grafana/grafana.db
+sudo chown grafana:grafana /var/lib/grafana/grafana.db
+sudo systemctl start grafana
+curl -s http://127.0.0.1:3000/api/health
+```
+
+Copia completa manual (con el servicio parado), si se necesita todo el
+directorio:
 
 ```bash
 sudo systemctl stop grafana
@@ -79,16 +166,20 @@ sudo tar -czf grafana-$(date +%F).tgz -C /var/lib grafana
 sudo systemctl start grafana
 ```
 
-Restaurar: parar Grafana, sustituir el directorio por el del backup, arrancar y
-comprobar `/api/health`. No hay job de backup automatizado en este slice.
+El backup es local: no protege contra la pérdida del disco. Pendiente una
+copia fuera del host.
 
 ## Verificación
 
 ```bash
-systemctl status prometheus grafana loki alloy prometheus-node-exporter
+systemctl status prometheus grafana loki alloy prometheus-node-exporter \
+  alertmanager alertmanager-ntfy ntfy-sh
+systemctl list-timers grafana-backup.timer
 curl -s http://127.0.0.1:9090/-/ready
 curl -s http://127.0.0.1:3100/ready
 curl -s http://127.0.0.1:3000/api/health
+curl -s http://127.0.0.1:9093/-/ready
+curl -s http://127.0.0.1:2586/v1/health
 ```
 
 En la VM de QA:
@@ -104,7 +195,7 @@ Si Loki no recibe logs, revisa que el usuario de Alloy pueda leer el journal
 ## Estado
 
 - [Hoy] `my.monitoring.enable = true` solo en `enerbyvm`, como QA.
+- [Hoy] datasources provisionados, dashboard mínimo versionado,
+  Alertmanager + ntfy y backup local de Grafana.
 - [Previsto, no probado] servidor real en `enerbyservice`.
-- Pendiente: datasources provisionados, dashboards con grafonnet,
-  Alertmanager + ntfy, `secret_key` de Grafana desde sops y backup
-  automatizado.
+- Pendiente: dashboards con grafonnet, auth en ntfy y backup fuera del host.
