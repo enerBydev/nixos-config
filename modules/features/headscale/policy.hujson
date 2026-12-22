@@ -52,7 +52,22 @@
   // normal sobre la IP de Tailscale. Si se habilita, añadir aquí reglas
   // con action/src/dst/users y probarlas antes de recargar.
 
-  // Sin "tests": los tests resuelven contra usuarios y nodos vivos; con
-  // nodos aún sin tag harían fallar la recarga. Se añadirán cuando los
-  // nodos existan y estén etiquetados.
+  // Tests del esquema oficial (src/accept/deny): se ejecutan al cargar la
+  // política y en cada escritura (policy check/set, recarga por SIGHUP) y
+  // rechazan el cambio si fallan; al arrancar solo avisan. Resuelven contra
+  // nodos vivos: requieren al menos un nodo con tag:client y otro con
+  // tag:server, o fallarán con "source resolved to no IP addresses".
+  "tests": [
+    // Cliente -> servidor: servicios aceptados y un puerto cerrado.
+    {
+      "src": "tag:client",
+      "accept": ["tag:server:22", "tag:server:3000"],
+      "deny": ["tag:server:9999"],
+    },
+    // Cliente -> cliente: la malla de trabajo acepta cualquier puerto.
+    {
+      "src": "tag:client",
+      "accept": ["tag:client:41641"],
+    },
+  ],
 }
