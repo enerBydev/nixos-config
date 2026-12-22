@@ -5,13 +5,7 @@
       globalTimeout = 15 * 60;
 
       nodes.machine = { lib, ... }: {
-        imports = [
-          self.nixosModules.enerbyvmSystem
-          self.nixosModules.homeManager
-          self.nixosModules.core
-          self.nixosModules.network
-          self.nixosModules.sops
-        ];
+        imports = [ self.nixosModules.enerbyvm ];
 
         # El test no dispone de la clave age del host.
         my.sops.enable = lib.mkForce false;
