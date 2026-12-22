@@ -1,7 +1,29 @@
 { ... }: {
   flake.nixosModules.headscale = { config, lib, ... }: {
-    options.my.headscale.enable =
-      lib.mkEnableOption "malla zero-trust: servidor Headscale y cliente Tailscale en el host";
+    options.my.headscale = {
+      enable =
+        lib.mkEnableOption "malla zero-trust: servidor Headscale y cliente Tailscale en el host";
+
+      address = lib.mkOption {
+        type = lib.types.str;
+        default = "127.0.0.1";
+        example = "0.0.0.0";
+        description = ''
+          Dirección de escucha de Headscale (listen_addr = address:port).
+          El default es solo loopback; un host de QA puede abrirlo a la LAN.
+        '';
+      };
+
+      serverUrl = lib.mkOption {
+        type = lib.types.str;
+        default = "http://127.0.0.1:8081";
+        example = "http://192.168.122.211:8081";
+        description = ''
+          URL que Headscale anuncia a los clientes (server_url). Debe ser
+          alcanzable por todos los nodos de la malla.
+        '';
+      };
+    };
 
     config = lib.mkIf config.my.headscale.enable {
       # Opciones verificadas contra el módulo de nixpkgs
@@ -9,13 +31,13 @@
       # config-example.yaml de headscale 0.29.8.
       services.headscale = {
         enable = true;
-        # Solo loopback. El puerto 8080 lo ocupa Attic
+        # Loopback por defecto. El puerto 8080 lo ocupa Attic
         # (modules/features/atticd), así que Headscale usa 8081.
-        address = "127.0.0.1";
+        address = config.my.headscale.address;
         port = 8081;
 
         settings = {
-          server_url = "http://127.0.0.1:8081";
+          server_url = config.my.headscale.serverUrl;
 
           # En 0.29 ya no existe ip_prefixes: el módulo expone
           # prefixes.v4/v6 (defaults: 100.64.0.0/10 y fd7a:115c:a1e0::/48).
