@@ -83,8 +83,8 @@ import-tree lo cargue solo: hay que listarlo en el `default.nix` del host.
 
 Sigue [Configuración](../configuration.md): crea
 `modules/hosts/<host>/default.nix`, importa el hardware y los módulos
-(core, red, Home Manager, escritorio) y ajusta `hostName` en el módulo de red
-si corresponde.
+(core, red, Home Manager, escritorio) y ajusta `my.networking.hostName` y
+`my.boot.grubDevice` en el host si corresponde.
 
 ### Instalar
 

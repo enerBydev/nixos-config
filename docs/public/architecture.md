@@ -64,6 +64,33 @@ en el lugar correcto.
 | Host | Instancia un `nixosConfiguration`. | `enerbyvm` |
 | Check | Builds y tests de los hosts. | build del toplevel, test de VM |
 
+## Perfiles
+
+Un perfil agrupa módulos para un propósito y se consume como
+`self.nixosModules.<perfil>`. El perfil de servidor vive en
+`modules/attrs/server/default.nix`:
+
+| Perfil | Módulos | Para qué |
+|---|---|---|
+| `server` | `core`, `network`, `cache`, `sops`, `homeManager`, `monitoring`, `atticd`, `backup`, `impermanence` | Nodo sin escritorio: base del sistema, red y SSH, caché binaria, secretos, usuario, observabilidad, backups e impermanencia. |
+
+No incluye COSMIC, Firefox ni features de escritorio. El perfil solo importa
+capacidades: los `my.*.enable` (sops, monitoring, atticd, backup,
+impermanencia) los decide el host que lo consume. `srvos` no se usa como base:
+`core` y `network` ya cubren lo que aportaría su módulo de servidor, y sería
+una entrada más que mantener frente a nixpkgs 26.11.
+
+El perfil tampoco fija la identidad ni el disco de arranque del host:
+
+| El perfil impone | El host define |
+|---|---|
+| `networking.hostName = config.my.networking.hostName`. | `my.networking.hostName` (default `"nixos"`). |
+| `boot.loader.grub.enable = true`. | `my.boot.grubDevice` (sin default). Si queda vacío no se define `boot.loader.grub.device` y la aserción de GRUB falla al construir salvo que el host use EFI. |
+
+`enerbyvm` fija `my.networking.hostName = "enerbyvm"` y
+`my.boot.grubDevice = "/dev/vda"`. Un host nuevo debe declarar ambos en su
+`default.nix` en lugar de heredar los valores de la VM.
+
 ## Capas del sistema
 
 1. **Plataforma.** Solo Linux. `x86_64-linux` es obligatorio y `aarch64-linux`

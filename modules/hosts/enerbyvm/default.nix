@@ -22,6 +22,10 @@
       impermanence
     ];
 
+    # Identidad y disco de arranque de esta VM: el perfil server no los fija.
+    my.networking.hostName = "enerbyvm";
+    my.boot.grubDevice = "/dev/vda";
+
     # QA del slice de observabilidad (#27): el stack corre aquí solo para
     # probarlo en la VM. El servidor real (enerbyservice) aún no existe.
     my.monitoring.enable = true;
