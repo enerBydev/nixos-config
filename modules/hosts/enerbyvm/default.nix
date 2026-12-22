@@ -7,6 +7,8 @@
       self.nixosModules.homeManager
       self.nixosModules.core
       self.nixosModules.network
+      self.nixosModules.sops
+      { my.sops.enable = true; }
     ];
   };
 }

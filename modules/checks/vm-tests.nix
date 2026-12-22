@@ -10,7 +10,11 @@
           self.nixosModules.homeManager
           self.nixosModules.core
           self.nixosModules.network
+          self.nixosModules.sops
         ];
+
+        # El test no dispone de la clave age del host.
+        my.sops.enable = lib.mkForce false;
 
         # El marco de test aporta su propio pkgs y prohíbe definir nixpkgs.config.
         # Reutilizamos el pkgs del host (que ya lleva la política de unfree) y
