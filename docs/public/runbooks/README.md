@@ -26,7 +26,8 @@ antes el host y el dispositivo.
 | [Deploy](deploy.md) | Aplicar o probar un cambio en un host. | [Hoy] local; push/pull previsto |
 | [Rollback](rollback.md) | Volver a una generación anterior. | [Hoy] local; snapshots previsto |
 | [Disaster recovery](disaster-recovery.md) | Recuperar un host tras perder disco, boot o datos. | Rebuild [Hoy]; restore restic previsto |
-| [Secret rotation](secret-rotation.md) | Rotar claves o secretos sops. | [Previsto, no probado] |
+| [Secret rotation](secret-rotation.md) | Rotar valores o recipients de sops. | Descifrado [Hoy]; rotación [Previsto] |
+| [Key custody](key-custody.md) | Custodiar, respaldar, restaurar y revocar claves age. | [Previsto, no probado] |
 | [Install host](install-host.md) | Instalar o reinstalar una máquina. | Manual [Hoy]; nixos-anywhere + disko previsto |
 
 ## Ruta rápida

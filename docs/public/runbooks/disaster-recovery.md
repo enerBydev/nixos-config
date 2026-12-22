@@ -1,6 +1,6 @@
 ---
 status: draft
-version: 0.1.0
+version: 0.1.1
 updated: 2026-12-21
 owner: enerby
 ---
@@ -18,7 +18,7 @@ owner: enerby
 | Configuración del sistema | Repo git + `flake.lock` | [Hoy] |
 | Generaciones de rollback | Disco del host | [Hoy] local; se pierden con el disco |
 | `/home` | Sin backup automático | [Previsto, no probado] |
-| Secretos | Sin `.sops.yaml` ni clave age en el repo | [Previsto, no probado] |
+| Secretos | sops-nix con `.sops.yaml`; clave de host fuera del repo | Descifrado [Hoy]; custodia offline [Previsto] |
 | Bootloader | Se puede reinstalar desde ISO | Guía, no probada |
 
 Consecuencia honesta: hoy un disco perdido significa reconstruir el sistema,

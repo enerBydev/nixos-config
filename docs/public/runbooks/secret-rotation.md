@@ -1,150 +1,225 @@
 ---
 status: draft
-version: 0.1.0
+version: 0.2.0
 updated: 2026-12-21
 owner: enerby
+adr: [ADR-0006]
 ---
 
 # Runbook: rotación de secretos
 
-> **Estado: [Previsto, no probado].** sops-nix ya está integrado en
-> `enerbyvm` (`.sops.yaml` y `modules/system/secrets/secrets.yaml` con clave
-> age de host fuera del repo), pero la rotación no se ha ejercitado de punta a
-> punta. Los comandos de abajo son el procedimiento estándar de sops. Algunas
-> rutas `secrets/...` siguen siendo el layout previsto; el secreto real vive
-> hoy en `modules/system/secrets/secrets.yaml`.
+> **Estado: parcial.** sops-nix está integrado en `enerbyvm` y el descifrado con
+> la clave de operador está comprobado (`sops -d ... > /dev/null`). La rotación
+> de recipients (`sops updatekeys`) y el despliegue en un host con clave propia
+> todavía no se han ejercitado de punta a punta (TASK-027).
 
-## Modelo de claves (ADR-0006)
+## 1. Lo que existe hoy
 
-| Clave | Dónde vive | Para qué |
+| Pieza | Estado real |
+|---|---|
+| `.sops.yaml` (raíz) | Una `creation_rule` para `modules/system/secrets/secrets.yaml$` con un único recipient age. |
+| `modules/system/secrets/secrets.yaml` | Cifrado con sops 3.13.3; hoy contiene `demo` y `user-password`. |
+| `modules/system/secrets/default.nix` | `my.sops.enable`; `sops.age.keyFile = "/var/lib/sops-nix/age.key"`; `sops.defaultSopsFile`; `demo` (0400); `user-password` (0400, `neededForUsers`). |
+| Clave de host | `/var/lib/sops-nix/age.key`, fuera del repo y del store. Se provisiona a mano: no hay script en el repo. |
+| Clave de operador | `~/.config/sops/age/keys.txt` en la máquina de desarrollo. Nunca en git. |
+| Secretos en ejecución | `demo` → `/run/secrets/demo`; `user-password` → `/run/secrets-for-users/user-password`. |
+| CI | Sin clave. ADR-0020 prevé OpenBao con OIDC. |
+| Hosts | Solo `enerbyvm`; su test de VM desactiva sops porque no tiene la clave. |
+
+Los recipients públicos están en `.sops.yaml`. Las claves privadas no se
+versionan: inventario, backup y recuperación en [Key custody](key-custody.md).
+
+## 2. Dos rotaciones distintas
+
+sops cifra cada valor con una *data key*; la data key se cifra a su vez para cada
+recipient. Por eso hay dos operaciones:
+
+| | Rotar el **valor** | Rotar los **recipients** |
 |---|---|---|
-| age de usuario | `~/.config/sops/age/keys.txt` | Editar y descifrar desde el dev host |
-| age de host | Derivada de la SSH key del host con `ssh-to-age` | Que el host descifre sus secretos |
-| age offline | Custodia fuera de línea | Recuperación si se pierde una clave |
-| KMS/OIDC de CI | OpenBao (ADR-0020) | CI sin credenciales estáticas |
+| Qué cambia | El contenido del secreto. | La data key re-cifrada para cada clave. |
+| Comando | `sops edit` / `sops set` | `sops updatekeys -y <archivo>` |
+| Cuándo | Filtración, cambio en el origen, revocación. | Alta o baja de host u operador. |
+| Qué **no** arregla | No retira el acceso a las copias antiguas de git. | No cambia el valor: si se filtró, no basta. |
+| Verificación | `sops -d` y el host. | Cada recipient descifra; el retirado, no. |
 
-Solo se versionan archivos cifrados. `.sops.yaml` contiene destinatarios
-públicos y `creation_rules` por path, nunca claves privadas.
+**Regla de oro:** `sops updatekeys` no rota valores. Si una clave con acceso se
+comprometió, hay que rotar también todos los valores que esa clave podía leer:
+las versiones antiguas siguen en el historial de git.
 
-## Regla de oro
+## 3. Preparar sops
 
-`sops updatekeys` **solo re-cifra las claves de datos para los destinatarios
-nuevos**. No cambia el valor del secreto. Si un secreto se filtró, hay que
-generar uno nuevo además de re-cifrar.
-
-## 1. Rotar un valor filtrado
+Todavía no hay devShell con sops (TASK-006). Con el nixpkgs del `flake.lock`:
 
 ```bash
-# 1. Revoca el valor en el sistema de origen (token, contraseña, clave).
-# 2. Genera el valor nuevo.
-# 3. Edita el archivo cifrado:
-sops edit secrets/<host>.yaml
-#    o fija una clave concreta:
-sops set secrets/<host>.yaml '["token"]' '"<valor-nuevo>"'
-
-# 4. Si cambiaron destinatarios, re-cifra:
-sops updatekeys secrets/<host>.yaml
-
-# 5. Despliega y verifica.
-sudo nixos-rebuild switch --flake .#<host>
+nix shell --inputs-from . nixpkgs#sops -c sops --version
 ```
 
-Nunca escribas el valor en claro en el repo, en un issue o en este runbook.
+Los comandos siguientes abrevian esa invocación como `sops`. Ejecuta siempre
+desde la raíz del repo y con rutas relativas: `path_regex` casa contra la ruta
+tal cual se pasa.
 
-## 2. Añadir o retirar un host
+## 4. Rotar un valor
 
-1. Edita los destinatarios de `.sops.yaml`.
-2. Re-cifra cada archivo afectado:
+1. **Revoca primero el valor viejo** donde se emitió (token, contraseña, clave) y
+   genera el nuevo.
+2. Edita el archivo cifrado:
+
+   ```bash
+   nix shell --inputs-from . nixpkgs#sops -c sops edit modules/system/secrets/secrets.yaml
+   ```
+
+   O fija una clave concreta (el valor queda en el historial de shell):
+
+   ```bash
+   nix shell --inputs-from . nixpkgs#sops -c sops set modules/system/secrets/secrets.yaml \
+     '["user-password"]' '"<hash-nuevo>"'
+   ```
+
+3. Verifica que descifra antes de commitear:
+
+   ```bash
+   nix shell --inputs-from . nixpkgs#sops -c sops -d modules/system/secrets/secrets.yaml > /dev/null && echo OK
+   ```
+
+4. Commit, despliegue y verifica en el host (§9).
+
+Nunca escribas el valor en claro en este runbook, en un issue o en un chat.
+
+## 5. Rotar recipients con `updatekeys`
+
+1. Edita `.sops.yaml` con las claves **públicas** que deben quedar.
+2. Re-cifra la data key de cada archivo afectado:
+
+   ```bash
+   nix shell --inputs-from . nixpkgs#sops -c sops updatekeys -y modules/system/secrets/secrets.yaml
+   ```
+
+3. Verifica con una clave que se queda: `sops -d <archivo> > /dev/null`.
+4. Verifica que una clave retirada ya **no** descifra (desde ese host, con su
+   clave). Si sigue descifrando, la regla no se aplicó al archivo.
+5. Commit y despliegue en todos los hosts afectados.
+
+`updatekeys` pide confirmación si hay cambios; `-y` los acepta.
+`sops filestatus <archivo>` muestra si está cifrado y con qué formato.
+
+## 6. Reglas por grupo o host
+
+Hoy hay una sola regla y un solo recipient. Para separar grupos se añaden reglas
+al `.sops.yaml` sin tocar la existente:
+
+```yaml
+creation_rules:
+  # Regla vigente: no cambies su recipient fuera de un issue de rotación.
+  - path_regex: modules/system/secrets/secrets\.yaml$
+    age: <recipient-actual>
+
+  # Ejemplos de separación. Las reglas específicas van ANTES de las genéricas:
+  # sops aplica la primera que coincide con la ruta.
+  - path_regex: modules/system/secrets/hosts/enerbyvm\.yaml$
+    age: <host-enerbyvm>,<operador>
+  - path_regex: modules/system/secrets/groups/shared\.yaml$
+    age: <operador>,<host-enerbyvm>,<host-enerbyservice>
+  - path_regex: modules/system/secrets/ci\.yaml$
+    age: <operador>          # CI: KMS/OIDC cuando exista (ADR-0020)
+```
+
+Reglas prácticas:
+
+- Ancla con `$` y escapa el punto (`\.yaml$`); evita reglas solapadas.
+- Un archivo cifrado para N recipients lo puede leer **cualquiera** de ellos:
+  separar por grupo solo protege si cada archivo lista solo a quien lo necesita.
+- Prueba la regla cifrando un archivo de juguete y mirando el recipient de su
+  metadata, o con `sops filestatus`.
+- Alta o recuperación de un host: añade su recipient a la regla que le
+  corresponda, `sops updatekeys` en sus archivos y verifica en el host. El
+  detalle está en [Key custody](key-custody.md).
+
+## 7. Compromiso de una clave
+
+Orden, con al menos un recipient sano en todo momento:
+
+1. Contén: retira el recipient comprometido de `.sops.yaml`.
+2. `sops updatekeys` en todos los archivos que esa clave podía leer.
+3. Rota **todos los valores** que podía leer (§4): la clave vieja sigue
+   descifrando las versiones antiguas de git.
+4. Sustituye la clave (host reconstruido o clave de operador nueva) y borra la
+   comprometida de sus ubicaciones y copias.
+5. Revisa logs y accesos del host o de la máquina afectada.
+
+Si la comprometida es la única clave que descifra, no la borres hasta tener otra
+que descifre: primero añade la nueva, `updatekeys`, verifica y después retira la
+vieja.
+
+## 8. Revocar un host
+
+1. Retira su recipient de las reglas que le daban acceso.
+2. `sops updatekeys` en todos los archivos afectados.
+3. Rota todos los valores que el host podía leer.
+4. Borra `/var/lib/sops-nix/age.key` del host (o reconstruye el disco).
+5. Si el host sigue en servicio, reinstálalo con una clave nueva.
+6. Revisa qué servicios usaban esos secretos y si hay que invalidarlos fuera.
+
+## 9. Verificar tras desplegar
+
+En desarrollo:
 
 ```bash
-sops updatekeys secrets/<archivo>.yaml
+nix shell --inputs-from . nixpkgs#sops -c sops -d modules/system/secrets/secrets.yaml > /dev/null && echo OK
 ```
 
-3. Comprueba que descifra un host autorizado:
+En el host:
 
 ```bash
-sops -d secrets/<archivo>.yaml > /dev/null
+ls -l /run/secrets /run/secrets-for-users
+sudo stat -c '%U:%G %a %n' /run/secrets/demo /run/secrets-for-users/user-password
+journalctl -b | grep -i sops
 ```
 
-4. Comprueba que un host retirado ya no descifra, desde ese host y con su clave.
-5. Commit y despliegue en los hosts afectados.
+Espera `root:root 400` en ambos secretos y ningún error de activación. Abre una
+sesión nueva de `enerby` (TTY o SSH) **sin cerrar la actual** para comprobar el
+login.
 
-Retirar un destinatario no borra el secreto del historial de git: si el host
-tuvo acceso, rota también el valor.
-
-## 3. Compromiso de la clave de un host
-
-Un atacante con la clave del host puede leer todos los secretos cifrados para
-él. Orden:
-
-1. Retira su destinatario de `.sops.yaml`.
-2. `sops updatekeys` en todos los archivos.
-3. Rota **todos los valores** que ese host podía leer.
-4. Reinstala o reconstruye el host con una clave SSH nueva.
-5. Revisa accesos y logs del host.
-
-## 4. Pérdida de una clave
-
-- Si hay copia offline, restáurala en la ruta que espera sops.
-- Si no hay copia, los secretos cifrados son irrecuperables (ADR-0006):
-  genera claves nuevas y rota todo.
-- Mantén el repo intacto: la clave perdida no se recupera editando archivos.
-
-## 5. Verificar tras el despliegue
-
-```bash
-ls -l /run/secrets/
-# Cada secreto con owner/modo esperados; nunca 0444 por defecto.
-sudo systemctl status <servicio-que-usa-el-secreto>
-```
-
-En el host, la clave pública age se deriva así:
-
-```bash
-ssh-to-age -i /etc/ssh/ssh_host_ed25519_key.pub
-```
-
-## 6. Riesgo de bloqueo
-
-Con `users.mutableUsers = false`, un secreto mal desplegado puede dejar sin
-login (ADR-0006). Antes de rotar:
-
-- Ten consola física o serial.
-- Ten una generación anterior arrancable.
-- No cierres la sesión actual hasta verificar la nueva.
-
-Si se bloquea el login: arranca la generación anterior
-([Rollback](rollback.md)) o entra por consola de recuperación.
-
-## 7. Contraseña de `enerby` (`user-password`)
+## 10. Riesgo con `mutableUsers = false`
 
 Con sops activo, `modules/system/core/user.nix` fija
 `users.mutableUsers = false` y
-`users.users.enerby.hashedPasswordFile = config.sops.secrets.user-password.path`.
-El secreto se declara con `neededForUsers = true`, así que sops-nix lo
-descifra en `/run/secrets-for-users/user-password` antes de crear las cuentas.
-Si sops está desactivado (VM de test), no se aplica nada de esto y el sistema
-mantiene `mutableUsers` por defecto: root puede hacer `su` sin contraseña.
+`hashedPasswordFile = /run/secrets-for-users/user-password`. Si falta la clave
+o el secreto no se descifra, `enerby` se queda sin contraseña usable y
+`passwd` no lo arregla de forma duradera: la siguiente activación vuelve a
+imponer lo declarado. El test de VM desactiva sops, así que **no** cubre este
+fallo.
 
-- El hash versionado es de **DEMO** (contraseña `changeme`): rótalo antes de
-  desplegar en un host real.
-- Genera el hash (nunca dejes la contraseña en claro en el repo):
-  `nix run nixpkgs#mkpasswd -- -m sha-512` o `openssl passwd -6`.
+Antes de tocar claves o el secreto:
+
+- Consola física o serial abierta (en la VM, la consola de virt-manager).
+- Una sesión de root ya abierta y una generación anterior arrancable en GRUB.
+- Un ISO de rescate de NixOS a mano.
+- No reinicies hasta verificar el login nuevo.
+
+No asumas que la consola de root te salvará: comprueba que puedes entrar en ella
+**antes** del cambio. Rescate típico: arranca la generación anterior
+([Rollback](rollback.md)) o un ISO, monta el sistema, restaura la clave en
+`/var/lib/sops-nix/age.key` y reconstruye
+([Disaster recovery](disaster-recovery.md)).
+
+## 11. Contraseña de `enerby` (`user-password`)
+
+- El hash versionado es de **DEMO**: rótalo antes de un host real.
+- Genera el hash sin dejar la contraseña en claro en el repo:
+
+  ```bash
+  nix shell --inputs-from . nixpkgs#mkpasswd -c mkpasswd -m sha-512
+  ```
+
 - Edita solo el archivo cifrado:
-  `nix run nixpkgs#sops -- set modules/system/secrets/secrets.yaml '["user-password"]' '"<hash>"'`.
-- Verifica que descifra: `nix run nixpkgs#sops -- -d modules/system/secrets/secrets.yaml`.
 
-### Consola de respaldo y recuperación
+  ```bash
+  nix shell --inputs-from . nixpkgs#sops -c sops set modules/system/secrets/secrets.yaml \
+    '["user-password"]' '"<hash>"'
+  ```
 
-Antes de tocar la contraseña, asegura al menos un acceso alternativo:
+- Verifica: `sops -d modules/system/secrets/secrets.yaml > /dev/null`.
+- Despliega y prueba el login nuevo antes de cerrar la sesión actual.
 
-1. Consola física o serial (en una VM, la consola de virt-manager) con root.
-2. Una generación anterior arrancable desde GRUB.
-3. Una sesión SSH ya abierta hasta comprobar el login nuevo
-   (`su - enerby -c true`).
-
-Si el login falla, entra como root por la consola: `passwd` no sirve con
-`mutableUsers = false`. Revierte a la generación anterior
-(`nix-env --rollback` o GRUB, ver [Rollback](rollback.md)) o corrige el
-secreto y vuelve a desplegar. Si la clave age se perdió y sops no descifra,
-restaura la clave desde la copia offline antes de reconstruir.
+Sin sops activo (VM de test) no se aplica nada de esto: `mutableUsers` queda por
+defecto.
