@@ -1,6 +1,6 @@
 ---
 status: draft
-version: 0.3.0
+version: 0.4.0
 updated: 2026-12-22
 owner: enerby
 ---
@@ -38,7 +38,7 @@ métricas, gRPC y el socket de la CLI siguen en loopback.
 | Headscale métricas | `127.0.0.1:9091` | `/metrics` y `/debug` | — |
 | Headscale gRPC | `127.0.0.1:50443` | API remota de la CLI | — |
 | Headscale CLI | `/run/headscale/headscale.sock` | Socket local (grupo `headscale`) | — |
-| tailscaled | `41641/udp` (default) | Cliente; el firewall no lo abre | `/var/lib/tailscale` |
+| tailscaled | `41641/udp` (default) | Cliente; el firewall no lo abre. Con TLS confía en la CA local vía `SSL_CERT_FILE` | `/var/lib/tailscale` |
 
 **Por qué 8081 y 9091:** el puerto 8080 es de Attic
 (`modules/features/atticd`) y el 9090 de Prometheus
@@ -69,6 +69,7 @@ activa TLS:
 | `my.headscale.tls.enable` | `false` | `true` |
 | `my.headscale.tlsDir` | `/var/lib/headscale/tls` | igual |
 | `settings.tls_cert_path` / `tls_key_path` | — (null) | `<tlsDir>/server.crt` / `server.key` |
+| `systemd.services.tailscaled.environment.SSL_CERT_FILE` | — (sin TLS) | `<tlsDir>/ca.crt` |
 | `networking.firewall.allowedTCPPorts` | — | `[ 22 8081 ]` (8081 explícito) |
 | `prefixes.v4` / `v6` | `100.64.0.0/10` / `fd7a:115c:a1e0::/48` | igual |
 | `dns.magic_dns` | `true` | igual |
@@ -87,7 +88,10 @@ existen no los toca) y **sin red**: no depende de ACME ni de internet, así que
 puede generarlos en la activación. SAN: `IP:192.168.122.211`, `IP:127.0.0.1`,
 `DNS:enerbyvm.mesh`, `DNS:localhost`. Las claves quedan en disco con modo
 0600 (la del servidor es del usuario `headscale`; la de la CA, solo root),
-nunca en el store de Nix.
+nunca en el store de Nix. El `tailscaled` del propio host recibe
+`SSL_CERT_FILE=<tlsDir>/ca.crt` y arranca después de `headscale-tls.service`
+(`wants`/`after`), así que confía en la CA sin pasar el entorno a cada
+comando.
 
 **DERP.** El DERP embebido no está habilitado: con `server_url` http Headscale
 no lo sirve (config-example.yaml, 0.29.8). Con el TLS autofirmado de #29c ya
@@ -99,8 +103,10 @@ defecto (requiere internet).
 Headscale presenta un certificado firmado por la CA que se crea en la VM. Su
 parte pública está en `/var/lib/headscale/tls/ca.crt` (0644; la clave privada
 `ca.key` es 0600 de root). Ningún cliente confía en ella por defecto y hay que
-distribuirla a mano. **Es una CA local de QA: no instalarla en sistemas de
-producción ni usarla con datos reales.**
+distribuirla a mano. En `enerbyvm` el propio `tailscaled` ya la recibe por
+`SSL_CERT_FILE` (#29d); los pasos siguientes son para el resto de clientes.
+**Es una CA local de QA: no instalarla en sistemas de producción ni usarla con
+datos reales.**
 
 1. **Copiar la CA** desde `enerbyvm` al cliente (solo el certificado):
 
@@ -174,8 +180,7 @@ producción ni usarla con datos reales.**
 5. **Conectar el cliente** con la clave del paso anterior:
 
    ```bash
-   sudo env SSL_CERT_FILE=/var/lib/headscale/tls/ca.crt \
-     tailscale up --login-server https://192.168.122.211:8081 --auth-key <KEY>
+   sudo tailscale up --login-server https://192.168.122.211:8081 --auth-key <KEY>
    ```
 
    Sin preauth key: `tailscale up --login-server https://192.168.122.211:8081`
@@ -253,8 +258,9 @@ instalado, no usa una cuenta de Tailscale Cloud y **confía en la CA local**
 
 - Arranque real de `headscale.service`, `headscale-tls.service` y
   `tailscaled.service` en la VM (el smoke test no los comprueba).
-- TLS autofirmado (#29c): generación en la activación, confianza de la CA en
-  clientes y unión por `https://` (solo evaluación y build).
+- TLS autofirmado (#29c/#29d): generación en la activación, confianza de la
+  CA en `tailscaled` y en clientes remotos, y unión por `https://` (solo
+  evaluación y build).
 - ACME/Let's Encrypt: bloqueado por el token de Cloudflare.
 - Renovación del certificado de servidor (825 días): hoy es manual.
 - `tailscale up` contra este servidor, registro del nodo y `tailscale ping`.
