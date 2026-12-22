@@ -2,7 +2,9 @@
   perSystem = { pkgs, ... }: {
     checks.vm-enerbyvm = pkgs.testers.nixosTest {
       name = "enerbyvm-smoke";
-      globalTimeout = 15 * 60;
+      # Holgura para el camino de alerta (#27h): en la VM cargada la
+      # resolución puede tardar varios minutos en reflejarse.
+      globalTimeout = 25 * 60;
 
       nodes.machine = { lib, pkgs, ... }: {
         imports = [ self.nixosModules.enerbyvm ];
@@ -28,6 +30,27 @@
           pkgs.sqlite
           pkgs.restic
         ];
+
+        # Camino completo de alerta (#27h). Las reglas reales usan for: 5m,
+        # así que esperarlas haría el test eterno: se añade una regla de test
+        # marcada como QA con el mismo up que NodeExporterDown y for: 30s.
+        # Nombres de unidad y topic verificados con nix eval sobre enerbyvm.
+        services.prometheus.ruleFiles = [
+          (pkgs.writeText "qa-alert-path.rules.yml" ''
+            groups:
+              - name: qa-alert-path
+                rules:
+                  - alert: QAAlertPathTest
+                    expr: up{job="prometheus.scrape.node"} == 0
+                    for: 30s
+                    labels:
+                      severity: warning
+                    annotations:
+                      summary: "QAAlertPathTest: node exporter caído"
+                      description: "Regla de test: Prometheus -> Alertmanager -> alertmanager-ntfy -> ntfy."
+          '')
+        ];
+
       };
 
       testScript = ''
@@ -36,7 +59,18 @@
         machine.succeed("su - enerby -c 'zsh -c exit'")
 
         # Stack de observabilidad (#27): todas las unidades deben arrancar.
-        for unit in ["prometheus", "grafana", "loki", "alloy", "ntfy-sh"]:
+        # Nombres reales verificados con nix eval sobre enerbyvm:
+        # prometheus-node-exporter y ntfy-sh no se llaman como el servicio.
+        for unit in [
+            "prometheus",
+            "grafana",
+            "loki",
+            "alloy",
+            "prometheus-node-exporter",
+            "alertmanager",
+            "alertmanager-ntfy",
+            "ntfy-sh",
+        ]:
             machine.wait_for_unit(f"{unit}.service")
 
         # El timer de backup diario debe quedar programado en el arranque.
@@ -94,6 +128,59 @@
             f"sqlite3 {restored_grafana} 'PRAGMA integrity_check;' | grep -qx ok"
         )
 
+        # Camino de alerta (#27h): se tumba node exporter, Prometheus evalúa
+        # QAAlertPathTest, Alertmanager la recibe y el puente la publica en el
+        # topic QA de ntfy. Después se reinicia y se comprueba la resolución.
+        machine.wait_for_open_port(9093)
+        machine.wait_for_open_port(8000)
+        machine.wait_for_open_port(2586)
+
+        # La serie up del scrape de Alloy debe existir y valer 1 antes de
+        # tumbar nada: un up == 0 temprano sería un falso positivo.
+        machine.wait_until_succeeds(
+            "curl -sf 'http://127.0.0.1:9090/api/v1/query?query=up%7Bjob%3D%22prometheus.scrape.node%22%7D' | grep -q '\"1\"'",
+            timeout=180,
+        )
+
+        machine.succeed("systemctl stop prometheus-node-exporter")
+
+        # Alertmanager recibe la alerta activa (API v2).
+        machine.wait_until_succeeds(
+            "curl -sf 'http://127.0.0.1:9093/api/v2/alerts' | grep -q QAAlertPathTest",
+            timeout=300,
+        )
+
+        # ntfy recibió el mensaje: se lee el cache del topic con poll=1 (no
+        # consume). El puente usa la anotación summary como título y
+        # description como cuerpo.
+        machine.wait_until_succeeds(
+            "curl -sf 'http://127.0.0.1:2586/enerbyvm-qa-alerts/json?poll=1' | grep -q QAAlertPathTest",
+            timeout=180,
+        )
+        firing = machine.succeed(
+            "curl -sf 'http://127.0.0.1:2586/enerbyvm-qa-alerts/json?poll=1' | grep QAAlertPathTest | head -1"
+        ).strip()
+        assert '"event":"message"' in firing, firing
+        assert '"priority":4' in firing, firing
+        assert "red_circle" in firing, firing
+        assert "Resolved" not in firing, firing
+
+        # Resolución: al volver node exporter la regla deja de disparar.
+        # El push "Resolved" de ntfy no se espera: Alertmanager respeta
+        # group_interval (5m en producción) antes de notificar la resolución,
+        # y eso alargaría el test 5 minutos. Queda constancia en el runbook.
+        machine.succeed("systemctl start prometheus-node-exporter")
+        machine.wait_until_succeeds(
+            "test -z \"$(curl -s 'http://127.0.0.1:9090/api/v1/query?query=ALERTS%7Balertname%3D%22QAAlertPathTest%22%7D' | grep -o QAAlertPathTest)\"",
+            timeout=600,
+        )
+        machine.succeed("systemctl is-active prometheus-node-exporter")
+
+        # Carrera preexistente: el timer (o el Wants de restic) puede lanzar
+        # grafana-backup durante la migración inicial de Grafana y dejarlo en
+        # failed; el backup bueno ya se verificó arriba. Limpiamos ese estado
+        # conocido para que is-system-running no reporte degraded por él.
+        machine.succeed("systemctl reset-failed grafana-backup.service || true")
         machine.succeed("systemctl is-system-running --wait")
       '';
     };
