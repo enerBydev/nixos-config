@@ -7,11 +7,12 @@ owner: enerby
 
 # Runbook: rotación de secretos
 
-> **Estado: [Previsto, no probado].** sops-nix está decidido (ADR-0006) pero
-> todavía no está integrado en el flake: no hay `.sops.yaml`, ni clave age, ni
-> secretos cifrados en el repo. Los comandos de abajo son el procedimiento
-> estándar de sops; no se han ejecutado aquí. Las rutas `secrets/...` son el
-> layout previsto.
+> **Estado: [Previsto, no probado].** sops-nix ya está integrado en
+> `enerbyvm` (`.sops.yaml` y `modules/system/secrets/secrets.yaml` con clave
+> age de host fuera del repo), pero la rotación no se ha ejercitado de punta a
+> punta. Los comandos de abajo son el procedimiento estándar de sops. Algunas
+> rutas `secrets/...` siguen siendo el layout previsto; el secreto real vive
+> hoy en `modules/system/secrets/secrets.yaml`.
 
 ## Modelo de claves (ADR-0006)
 
@@ -114,3 +115,36 @@ login (ADR-0006). Antes de rotar:
 
 Si se bloquea el login: arranca la generación anterior
 ([Rollback](rollback.md)) o entra por consola de recuperación.
+
+## 7. Contraseña de `enerby` (`user-password`)
+
+Con sops activo, `modules/system/core/user.nix` fija
+`users.mutableUsers = false` y
+`users.users.enerby.hashedPasswordFile = config.sops.secrets.user-password.path`.
+El secreto se declara con `neededForUsers = true`, así que sops-nix lo
+descifra en `/run/secrets-for-users/user-password` antes de crear las cuentas.
+Si sops está desactivado (VM de test), no se aplica nada de esto y el sistema
+mantiene `mutableUsers` por defecto: root puede hacer `su` sin contraseña.
+
+- El hash versionado es de **DEMO** (contraseña `changeme`): rótalo antes de
+  desplegar en un host real.
+- Genera el hash (nunca dejes la contraseña en claro en el repo):
+  `nix run nixpkgs#mkpasswd -- -m sha-512` o `openssl passwd -6`.
+- Edita solo el archivo cifrado:
+  `nix run nixpkgs#sops -- set modules/system/secrets/secrets.yaml '["user-password"]' '"<hash>"'`.
+- Verifica que descifra: `nix run nixpkgs#sops -- -d modules/system/secrets/secrets.yaml`.
+
+### Consola de respaldo y recuperación
+
+Antes de tocar la contraseña, asegura al menos un acceso alternativo:
+
+1. Consola física o serial (en una VM, la consola de virt-manager) con root.
+2. Una generación anterior arrancable desde GRUB.
+3. Una sesión SSH ya abierta hasta comprobar el login nuevo
+   (`su - enerby -c true`).
+
+Si el login falla, entra como root por la consola: `passwd` no sirve con
+`mutableUsers = false`. Revierte a la generación anterior
+(`nix-env --rollback` o GRUB, ver [Rollback](rollback.md)) o corrige el
+secreto y vuelve a desplegar. Si la clave age se perdió y sops no descifra,
+restaura la clave desde la copia offline antes de reconstruir.
