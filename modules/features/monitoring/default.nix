@@ -168,21 +168,35 @@
           http.addr = "127.0.0.1:8000";
           ntfy = {
             baseurl = "http://127.0.0.1:2586";
-            # Topic de QA, documentado en el runbook. No es un secreto: ntfy
-            # solo escucha en localhost y cualquiera con acceso al host puede
-            # suscribirse.
+            # Topic de QA, documentado en el runbook.
             notification.topic = "enerbyvm-qa-alerts";
           };
         };
+        # Token con el que el puente publica en ntfy. Va en un fichero aparte
+        # (sops) que el módulo pasa como credencial de systemd; el store solo
+        # contiene la configuración no secreta.
+        extraConfigFiles =
+          lib.mkIf config.my.sops.enable [ config.sops.secrets.ntfy-bridge-auth.path ];
       };
 
-      # ntfy solo en localhost, sin auth: suficiente para el QA de la VM.
+      # ntfy solo en localhost y con acceso anónimo denegado.
       services.ntfy-sh = {
         enable = true;
         settings = {
           base-url = "http://127.0.0.1:2586";
           listen-http = "127.0.0.1:2586";
+          # Retención de mensajes: 24h (el valor por defecto es 12h). El
+          # cache-file y el attachment-cache-dir los fija el módulo de nixpkgs
+          # en /var/lib/ntfy-sh (StateDirectory persistente).
+          cache-duration = "24h";
+          # Usuarios, tokens y ACL llegan por environmentFile
+          # (NTFY_AUTH_USERS/TOKENS/ACCESS); sin entrada en la ACL, se
+          # deniega todo.
+          auth-default-access = "deny-all";
         };
+        # Credenciales de ntfy desde /run/secrets, nunca en el store.
+        environmentFile =
+          lib.mkIf config.my.sops.enable config.sops.secrets.ntfy-auth-env.path;
       };
 
       services.grafana = {

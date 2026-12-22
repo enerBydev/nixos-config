@@ -106,23 +106,42 @@ Grafana se verifica en el VM test (`vm-enerbyvm`) y a mano con
 
 - Alertmanager (9093) envía el webhook al puente alertmanager-ntfy
   (`http://127.0.0.1:8000/hook`), que publica en ntfy
-  (`http://127.0.0.1:2586`).
-- Topic de QA: `enerbyvm-qa-alerts`. No es un secreto: ntfy solo escucha en
-  localhost y cualquiera con acceso al host puede suscribirse.
+  (`http://127.0.0.1:2586`) autenticándose con un token.
+- Topic de QA: `enerbyvm-qa-alerts`.
+
+### Auth de ntfy
+
+El acceso anónimo está denegado (`auth-default-access: deny-all`). Existe un
+solo usuario, `alertmanager`, con ACL `read-write` sobre
+`enerbyvm-qa-alerts`. Las credenciales las instala sops-nix:
+
+- `ntfy-auth-env` (`/run/secrets/ntfy-auth-env`): fichero de entorno de
+  systemd con `NTFY_AUTH_USERS`, `NTFY_AUTH_TOKENS` y `NTFY_AUTH_ACCESS`.
+- `ntfy-bridge-auth` (`/run/secrets/ntfy-bridge-auth`): YAML con el token
+  que el módulo del puente pasa como credencial de systemd
+  (`extraConfigFiles`).
+
+Ambos viven cifrados en `modules/system/secrets/ntfy.yaml`. El token se
+consigue en el host:
+
+```bash
+sudo grep token /run/secrets/ntfy-bridge-auth | awk '{print $2}'
+```
 
 Suscribirse (desde tu máquina, con el túnel abierto):
 
 ```bash
-curl -s http://127.0.0.1:2586/enerbyvm-qa-alerts/json
-# o, si tienes ntfy instalado:
-ntfy subscribe enerbyvm-qa-alerts
+# TOKEN: el leído en el host en el paso anterior
+curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:2586/enerbyvm-qa-alerts/json
 ```
 
 Prueba manual (sin esperar a una alerta real):
 
 ```bash
-curl -d "prueba de ntfy" http://127.0.0.1:2586/enerbyvm-qa-alerts
+curl -H "Authorization: Bearer $TOKEN" -d "prueba de ntfy" http://127.0.0.1:2586/enerbyvm-qa-alerts
 ```
+
+`/v1/health` sigue siendo público: no expone mensajes y sirve para probes.
 
 Alerta en curso: `http://127.0.0.1:9090/alerts`; silencios y estado:
 `http://127.0.0.1:9093`.
@@ -139,9 +158,10 @@ recorre alerta -> Alertmanager -> puente -> ntfy (issue #27h). Con
 2. Para `prometheus-node-exporter.service`.
 3. Espera que `http://127.0.0.1:9093/api/v2/alerts` liste la alerta
    `QAAlertPathTest`.
-4. Lee el cache del topic QA con
-   `curl -s 'http://127.0.0.1:2586/enerbyvm-qa-alerts/json?poll=1'`
-   (poll no consume) y comprueba `"priority":4`, el tag `red_circle` y el
+4. Comprueba que sin credenciales el topic QA no devuelve 200 y lee
+   el cache con
+   `curl -s -H 'Authorization: Bearer ...' 'http://127.0.0.1:2586/enerbyvm-qa-alerts/json?poll=1'`
+   (poll no consume), verificando `"priority":4`, el tag `red_circle` y el
    título tomado de la anotación `summary`.
 5. Rearranca node exporter y espera que desaparezca
    `ALERTS{alertname="QAAlertPathTest"}` en Prometheus.
@@ -156,9 +176,13 @@ producción:
 - El push de resolución (`Resolved: ...`, `send_resolved = true`) no se
   espera en el test: Alertmanager respeta `group_interval` (5m en
   producción) antes de notificarlo. Sí se comprueba que la alerta deja de
-  evaluarse en Prometheus. Si necesitas verlo ya:
-  `curl -s 'http://127.0.0.1:2586/enerbyvm-qa-alerts/json?poll=1'` unos
-  minutos después.
+  evaluarse en Prometheus. Si necesitas verlo ya, lee el topic con tu token
+  unos minutos después.
+- El test no tiene la clave age del host, así que sustituye las
+  credenciales de sops por valores de QA: token fijo
+  `tk_qa000000000000000000000000000` y un hash bcrypt de una contraseña
+  descartada. La autenticación es por token (sin bcrypt por petición), que
+  es lo que mantiene el test rápido en la VM.
 
 Reproducirlo:
 
@@ -172,9 +196,14 @@ Si el test falla en el tramo de ntfy, revisa dentro de la VM
 
 ## Retención
 
-- Prometheus: `services.prometheus.retentionTime = "30d"`.
+- Prometheus: `services.prometheus.retentionTime = "30d"` (no hay
+  `retentionSize` en NixOS 26.11; solo se acota por tiempo).
 - Loki: `limits_config.retention_period = "30d"` más el compactor con
   `retention_enabled = true` (sin compactor la retención no se aplica).
+- ntfy: `cache-duration = "24h"` (12h por defecto) para los mensajes. El
+  módulo de nixpkgs fija `cache-file` en
+  `/var/lib/ntfy-sh/cache-file.db` y `attachment-cache-dir` en
+  `/var/lib/ntfy-sh/attachments`; ambos sobreviven en el StateDirectory.
 - Grafana no retiene métricas; guarda configuración y dashboards en
   `/var/lib/grafana/data/grafana.db`.
 
@@ -182,7 +211,7 @@ ADR-0010 avisa del riesgo de crecimiento sin límite. Ahora está acotado, pero
 vigila el disco:
 
 ```bash
-du -sh /var/lib/prometheus2 /var/lib/loki /var/lib/grafana /var/lib/alertmanager
+du -sh /var/lib/prometheus2 /var/lib/loki /var/lib/grafana /var/lib/alertmanager /var/lib/ntfy-sh
 ```
 
 ## Backup de Grafana
@@ -270,4 +299,5 @@ Si Loki no recibe logs, revisa que el usuario de Alloy pueda leer el journal
 - [Hoy] camino alerta -> Alertmanager -> ntfy probado en el VM test
   `vm-enerbyvm`, incluida la resolución.
 - [Previsto, no probado] servidor real en `enerbyservice`.
-- Pendiente: dashboards con grafonnet, auth en ntfy y backup fuera del host.
+- [Hoy] ntfy exige token (sops) y tiene retención de 24h.
+- Pendiente: dashboards con grafonnet y backup fuera del host.
