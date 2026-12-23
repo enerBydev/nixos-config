@@ -54,6 +54,13 @@
           y policy.path con esta ruta.
         '';
       };
+
+      tailscaleSsh.enable = lib.mkEnableOption ''
+        Tailscale SSH en el host (services.tailscale.extraUpFlags = [ "--ssh" ]).
+        Requiere una regla ssh en la política ACL; si la política es incorrecta
+        puede bloquear el acceso por la malla. La consola local es la vía de
+        reversión.
+      '';
     };
 
     config = lib.mkMerge [
@@ -98,6 +105,12 @@
 
         # Cliente en el propio host, nodo de prueba de la malla.
         services.tailscale.enable = true;
+      })
+
+      (lib.mkIf (config.my.headscale.enable && config.my.headscale.tailscaleSsh.enable) {
+        # Tailscale SSH intercepta el puerto 22 SOLO en la interfaz tailnet;
+        # el SSH de la LAN no se ve afectado. La ACL ssh decide quién entra.
+        services.tailscale.extraUpFlags = [ "--ssh" ];
       })
 
       (lib.mkIf (config.my.headscale.enable && config.my.headscale.policyFile != null) {
