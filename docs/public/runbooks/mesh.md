@@ -1,6 +1,6 @@
 ---
 status: draft
-version: 0.5.1
+version: 0.5.2
 updated: 2026-12-22
 owner: enerby
 ---
@@ -175,22 +175,67 @@ sudo systemctl restart headscale
   nodos vivos, hay que etiquetar los nodos antes de recargar o la recarga
   falla.
 
+### Alta de un nodo permanente con tags
+
+Un nodo etiquetado y sin caducidad se da de alta en cuatro pasos.
+
+**Verificado con la CLI de Headscale 0.29.8:** `preauthkeys create --tags`,
+`nodes expire --disable`, `nodes expire` y `nodes delete`. **No probado:** el
+alta completa de un nodo nuevo con una key etiquetada (unión, aplicación real
+de tags y ACL, `tailscale ping`).
+
+1. **Crear la preauth key con tags** (el flag `--user` pide el ID numérico,
+   no el nombre):
+
+   ```bash
+   sudo headscale preauthkeys create --user <ID> --tags tag:client --expiration 24h
+   ```
+
+   Añadir `--reusable` si la clave debe servir para varios nodos mientras esté
+   vigente. La expiración de la key solo limita **hasta cuándo se puede
+   registrar** un nodo, no cuánto vive el nodo: una vez registrado no hereda
+   esa fecha. Aun así, el nodo puede tener su propia caducidad, por eso el
+   paso 3.
+
+2. **Registrar el nodo** en el cliente, confiando en la CA local como en la
+   sección anterior:
+
+   ```bash
+   sudo env SSL_CERT_FILE=/ruta/headscale-qa-ca.crt \
+     tailscale up --login-server https://192.168.122.211:8081 --auth-key <KEY>
+   ```
+
+   Tras registrarse, el nodo debe aparecer con los tags de la key.
+
+3. **Desactivar la caducidad** (nodo permanente), desde `enerbyvm`:
+
+   ```bash
+   sudo headscale nodes expire -i <ID> --disable
+   ```
+
+4. **Verificar** con `nodes list`:
+
+   ```bash
+   sudo headscale nodes list
+   ```
+
+   El nodo debe mostrar `Expiration` **N/A** y el tag esperado (p. ej.
+   `tag:client`). Si muestra una fecha, repetir el paso 3.
+
 ### Expiración y revocación del nodo
 
-El nodo actual muestra `Expiration` **N/A** en `headscale nodes list`: no
-tiene fecha de caducidad, así que ya es permanente (los nodos etiquetados
-tampoco caducan). La clave de preauth caduca, pero el nodo registrado no. Para
-revocarlo:
+`nodes expire -i <ID> --disable` desactiva la expiración; los comandos
+siguientes hacen lo contrario y revocan el nodo:
 
 ```bash
-sudo headscale nodes list                # anota el ID
-sudo headscale nodes expire -i <ID>       # lo expira: fuerza reautenticación
-sudo headscale nodes delete -i <ID>       # lo borra (pide confirmación)
+sudo headscale nodes list                 # anota el ID
+sudo headscale nodes expire -i <ID>        # lo expira: fuerza reautenticación
+sudo headscale nodes delete -i <ID>        # lo borra (pide confirmación)
 ```
 
-`nodes expire -i <ID> --disable` hace lo contrario: desactiva la expiración a
-propósito. Tras expirar o borrar, el cliente debe volver a unirse con una
-preauth key nueva.
+Tras expirar o borrar, el cliente debe volver a unirse con una preauth key
+nueva. No usar `nodes expire` sin `--disable` si se quiere conservar el nodo
+permanente.
 
 ## Confiar en la CA local (clientes)
 
