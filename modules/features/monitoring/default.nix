@@ -238,8 +238,10 @@
                   # ruido de arranque: solo service|timer|socket|mount (deja
                   # fuera targets, slices y scopes) y descarta user@* (gestor
                   # de usuario), session-*/ *.scope (unidades transitorias de
-                  # sesión) y systemd-fsck@* (fsck de arranque), que fallan por
-                  # el propio arranque de la VM y no por un servicio roto.
+                  # sesión) y systemd-fsck@*, que tiene su propia alerta
+                  # (FsckFailed, critical): un fsck fallido es corrupción del
+                  # filesystem o error de I/O, no un servicio roto, y merece
+                  # severidad crítica sin notificarse dos veces.
                   # GrafanaBackupFailed concreta el fallo del backup diario con
                   # un mensaje accionable (ambas disparan para
                   # grafana-backup.service: la específica no la excluye).
@@ -260,6 +262,18 @@
                     annotations:
                       summary: "Backup de Grafana fallando"
                       description: "grafana-backup.service está en failed desde hace 5 minutos: revisa systemctl status grafana-backup.service y el espacio en /var/backup/grafana."
+
+                  # fsck en failed es señal de filesystem corrupto o de I/O:
+                  # critical y con la unidad en el mensaje, no la severidad
+                  # warning de la regla genérica (que excluye systemd-fsck@*).
+                  - alert: FsckFailed
+                    expr: node_systemd_unit_state{name=~"systemd-fsck@.*",state="failed"} == 1
+                    for: 5m
+                    labels:
+                      severity: critical
+                    annotations:
+                      summary: "fsck falló: {{ $labels.name }}"
+                      description: "{{ $labels.name }} está en failed desde hace 5 minutos: fsck no pudo verificar o reparar el filesystem. Revisa journalctl -u {{ $labels.name }} y dmesg por errores de I/O o corrupción."
 
               # SLO de disponibilidad de las sondas HTTP (#41). Las recording
               # rules no agregan: conservan los labels del probe (instance es

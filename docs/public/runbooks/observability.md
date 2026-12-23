@@ -132,6 +132,7 @@ Reglas de Prometheus (grupos `basic` e `infrastructure`):
 | `BlackboxProbeFailed` | `probe_success{job=~"blackbox.*"} == 0` | 5m | critical |
 | `SystemdUnitFailed` | `node_systemd_unit_state{state="failed"}` filtrada (ver «Unidades systemd») | 5m | warning |
 | `GrafanaBackupFailed` | `node_systemd_unit_state{name="grafana-backup.service",state="failed"} == 1` | 5m | warning |
+| `FsckFailed` | `node_systemd_unit_state{name=~"systemd-fsck@.*",state="failed"} == 1` | 5m | critical |
 
 El job de node exporter es `prometheus.scrape.node`: Alloy usa por defecto el
 nombre completo del componente, no un `job_name` elegido a mano. Los jobs
@@ -152,8 +153,10 @@ node_systemd_unit_state{state="failed",type=~"service|timer|socket|mount",name!~
 - Solo `type` `service`, `timer`, `socket` y `mount`: un target, slice o
   scope en `failed` no representa un servicio roto.
 - Se excluyen `user@*` (gestor de usuario), `session-*` y `*.scope`
-  (unidades transitorias de sesión) y `systemd-fsck@*` (fsck de arranque,
-  que falla con el filesystem sucio, no por un servicio del sistema).
+  (unidades transitorias de sesión) y `systemd-fsck@*`, que tiene su
+  propia alerta `FsckFailed` (critical): un fsck fallido indica
+  filesystem corrupto o errores de I/O, no un servicio roto, y no debe
+  notificarse dos veces.
 
 `GrafanaBackupFailed` se mantiene específica para el backup diario de
 Grafana y no aplica esos filtros. Para `grafana-backup.service` disparan las
@@ -162,6 +165,25 @@ verifica en el VM test (`vm-enerbyvm`): `curl -s
 http://127.0.0.1:9100/metrics | grep '^node_systemd_unit_state'`. El backup
 también se verifica en el VM test y a mano con `systemctl status
 grafana-backup`.
+
+`FsckFailed` cubre `systemd-fsck@*` con severidad `critical` y la unidad
+en el mensaje: revisa `journalctl -u <unidad>` y `dmesg` por errores de I/O
+o corrupción antes de reiniciar.
+
+El filtro está fijado por el check `promtool-systemd-alerts`
+(`modules/checks/promtool-systemd-alerts.nix`), que escribe las reglas
+evaluadas de `enerbyvm` y las prueba con `promtool test rules`:
+
+- `broken.service` failed: `SystemdUnitFailed` dispara tras el `for`.
+- `user@1000.service`, `session-1.scope`, un slice failed y una unidad
+  sana: no dispara ninguna.
+- `grafana-backup.service` failed: `GrafanaBackupFailed` dispara.
+- `systemd-fsck@dev-vda1.service` failed: `FsckFailed` dispara y
+  `SystemdUnitFailed` no (la exclusión).
+
+```bash
+nix build .#checks.x86_64-linux.promtool-systemd-alerts -L
+```
 
 - Alertmanager (9093) envía el webhook al puente alertmanager-ntfy
   (`http://127.0.0.1:8000/hook`), que publica en ntfy
@@ -453,8 +475,10 @@ Si Loki no recibe logs, revisa que el usuario de Alloy pueda leer el journal
 - [Hoy] camino alerta -> Alertmanager -> ntfy probado en el VM test
   `vm-enerbyvm`, incluida la resolución.
 - [Hoy] colector systemd verificado en el VM test
-  (`node_systemd_unit_state`) y `SystemdUnitFailed` acotada a unidades
-  service/timer/socket/mount sin las de usuario o transitorias.
+  (`node_systemd_unit_state`), `SystemdUnitFailed` acotada a unidades
+  service/timer/socket/mount sin las de usuario o transitorias, y
+  `FsckFailed` (critical) para `systemd-fsck@*`; filtro y `for` fijados
+  con promtool (`promtool-systemd-alerts`).
 - [Hoy] sondas HTTP con blackbox exporter para Grafana, Attic y Headscale
   en jobs separados (`blackbox` y `blackbox-insecure`); la de Headscale
   desactiva la verificación TLS solo en QA.
