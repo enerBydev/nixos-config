@@ -174,7 +174,8 @@ El filtro está fijado por el check `promtool-systemd-alerts`
 (`modules/checks/promtool-systemd-alerts.nix`), que escribe las reglas
 evaluadas de `enerbyvm` y las prueba con `promtool test rules`:
 
-- `broken.service` failed: `SystemdUnitFailed` dispara tras el `for`.
+- `broken.service` failed: `SystemdUnitFailed` no dispara a los 4m
+  (`for` de 5m sin cumplir) y sí tras el `for`; así el test fija el `for`.
 - `user@1000.service`, `session-1.scope`, un slice failed y una unidad
   sana: no dispara ninguna.
 - `grafana-backup.service` failed: `GrafanaBackupFailed` dispara.
