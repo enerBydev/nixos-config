@@ -9,6 +9,11 @@
       {
         my.networking.hostName = "enerbyservice";
 
+        # Se fija al crear el host y no se cambia a la ligera: condiciona
+        # las migraciones de estado de NixOS (ver las release notes antes
+        # de tocarlo).
+        system.stateVersion = "26.11";
+
         # VPS en la nube: el disco arranca en UEFI y no hay BIOS que
         # instalar. "nodev" es el valor por defecto de NixOS para
         # boot.loader.grub.device: evita que un despliegue accidental
