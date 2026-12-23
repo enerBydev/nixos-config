@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/enerBydev/nixos-config/compare/v0.4.0...v0.5.0) (2026-12-23)
+
+
+### Features
+
+* **mesh:** enable Tailscale SSH declaratively ([7ec2590](https://github.com/enerBydev/nixos-config/commit/7ec2590efc771c7578a31dea7ed3df664a2da753))
+
 ## [0.4.0](https://github.com/enerBydev/nixos-config/compare/v0.3.0...v0.4.0) (2026-12-23)
 
 
