@@ -4,12 +4,10 @@
       cfg = config.my.impermanence;
 
       # Rutas que nunca se borran: la raíz, el estado persistente, el store,
-      # la configuración generada, los montajes virtuales y el estado base
-      # del sistema.
+      # los directorios de usuarios, la configuración generada, los montajes
+      # virtuales y el estado base del sistema.
       protectedExactly = [
         "/"
-        "/home"
-        "/root"
         "/tmp"
         "/var"
         "/var/lib"
@@ -18,6 +16,8 @@
       protectedWithChildren = [
         "/persist"
         "/nix"
+        "/home"
+        "/root"
         "/etc"
         "/boot"
         "/dev"
@@ -30,6 +30,22 @@
         "/lib"
         "/lib64"
         "/sysroot"
+      ];
+
+      # Subconjunto que el script del servicio vuelve a comprobar en stage-1
+      # después de resolver la ruta con realpath: un symlink intermedio (por
+      # ejemplo /var/lib/enlace -> /persist) no puede colar una ruta crítica.
+      protectedInInitrd = [
+        "/persist"
+        "/nix"
+        "/home"
+        "/root"
+        "/etc"
+        "/boot"
+        "/dev"
+        "/proc"
+        "/sys"
+        "/run"
       ];
 
       segments = path: lib.splitString "/" path;
@@ -78,9 +94,9 @@
               message = ''
                 my.impermanence.wipe.paths debe contener rutas absolutas y
                 canónicas fuera de las rutas críticas (/, /persist, /nix,
-                /home, /etc, /boot, /dev, /proc, /sys, /run, /usr, /bin,
-                /sbin, /lib, /lib64, /sysroot, /var, /var/lib, /var/log,
-                /root, /tmp).
+                /home, /root, /etc, /boot, /dev, /proc, /sys, /run, /usr,
+                /bin, /sbin, /lib, /lib64, /sysroot, /var, /var/lib,
+                /var/log, /tmp) y de cualquier subruta suya.
               '';
             }
           ];
@@ -150,8 +166,10 @@
           # stage-1 (initrd systemd), con el root montado en /sysroot y antes
           # de cambiar a stage-2, de modo que el root arranca limpio y
           # /persist (excluido por la aserción) conserva el estado declarado.
-          boot.initrd.systemd.extraBin.rm =
-            lib.mkIf cfg.wipe.enable "${pkgs.coreutils}/bin/rm";
+          boot.initrd.systemd.extraBin = lib.mkIf cfg.wipe.enable {
+            rm = "${pkgs.coreutils}/bin/rm";
+            realpath = "${pkgs.coreutils}/bin/realpath";
+          };
 
           boot.initrd.systemd.services.impermanence-wipe = lib.mkIf cfg.wipe.enable {
             description = "Wipe targeted ephemeral paths from the root filesystem";
@@ -162,9 +180,34 @@
             serviceConfig.Type = "oneshot";
             script = ''
               set -eu
-              ${lib.concatMapStringsSep "\n"
-                (path: "rm -rf -- ${lib.escapeShellArg ("/sysroot" + path)}")
-                cfg.wipe.paths}
+
+              wipe() {
+                path=$1
+                if ! target=$(realpath -m -- "/sysroot$path"); then
+                  echo "impermanence-wipe: no se pudo resolver '$path'" >&2
+                  exit 1
+                fi
+                case "$target" in
+                  /sysroot/*) ;;
+                  *)
+                    echo "impermanence-wipe: rechazado '$path': resuelve fuera de /sysroot ('$target')" >&2
+                    exit 1
+                    ;;
+                esac
+                for protected in ${lib.concatMapStringsSep " " (p: lib.removePrefix "/" p) protectedInInitrd}; do
+                  case "$target" in
+                    "/sysroot/$protected" | "/sysroot/$protected"/*)
+                      echo "impermanence-wipe: rechazado '$path': resuelve bajo la ruta protegida '/$protected' ('$target')" >&2
+                      exit 1
+                      ;;
+                  esac
+                done
+                # Se borra la ruta ya resuelta: lo validado es exactamente lo
+                # que se borra.
+                rm -rf -- "$target"
+              }
+
+              ${lib.concatMapStringsSep "\n" (path: "wipe ${lib.escapeShellArg path}") cfg.wipe.paths}
             '';
           };
         })
