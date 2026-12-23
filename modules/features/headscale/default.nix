@@ -179,7 +179,7 @@ _: {
                   -subj "/CN=enerbyvm.mesh"
                 # SAN del diseño de QA: LAN de la VM, loopback y MagicDNS.
                 printf '%s\n' \
-                  'subjectAltName = IP:192.0.2.10, IP:127.0.0.1, DNS:enerbyvm.mesh, DNS:localhost' \
+                  'subjectAltName = IP:${config.my.networking.lanAddress}, IP:127.0.0.1, DNS:enerbyvm.mesh, DNS:localhost' \
                   'basicConstraints = CA:FALSE' \
                   'keyUsage = digitalSignature, keyEncipherment' \
                   'extendedKeyUsage = serverAuth' > "$dir/server.ext"

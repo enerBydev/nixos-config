@@ -1,5 +1,14 @@
 { self, inputs, ... }:
 let
+  # IP de la LAN del host. En evaluación pura (nix flake check) no hay
+  # entorno y builtins.getEnv devuelve "", así que se usa el placeholder
+  # 192.0.2.10; para el host real: SDN_LAN_ADDRESS=<ip> y --impure.
+  lanAddress =
+    let
+      env = builtins.getEnv "SDN_LAN_ADDRESS";
+    in
+    if env != "" then env else "192.0.2.10";
+
   # Configuración NixOS completa de la VM, compartida entre la definición
   # del flake (nixosConfigurations) y el hive de Colmena.
   enerbyvmModules = [
@@ -36,6 +45,7 @@ in
 
     # Identidad y disco de arranque de esta VM: el perfil server no los fija.
     my.networking.hostName = "enerbyvm";
+    my.networking.lanAddress = lanAddress;
     my.boot.grubDevice = "/dev/vda";
 
     # QA del slice de observabilidad (#27): el stack corre aquí solo para
@@ -147,8 +157,8 @@ in
     # activación (persistida en /var/lib/headscale/tls). Hay que confiar en esa
     # CA en cada cliente (ver runbook mesh); es una CA de QA, no pública.
     my.headscale.tls.enable = true;
-    # IP de ejemplo (RFC 5737); sustituir por la IP real del host.
-    my.headscale.serverUrl = "https://192.0.2.10:8081";
+    # IP de la LAN del host (placeholder en evaluación pura).
+    my.headscale.serverUrl = "https://${lanAddress}:8081";
 
     # Política ACL de mínimo privilegio (#29e), validada con
     # `headscale policy check`. Los nodos sin tag no casan con las reglas de
@@ -191,7 +201,7 @@ in
     enerbyvm = {
       imports = enerbyvmModules;
       deployment = {
-        targetHost = "192.0.2.10"; # IP de ejemplo; cambiar por la del host
+        targetHost = lanAddress; # SDN_LAN_ADDRESS o placeholder en evaluación pura
         targetUser = "enerby";
         buildOnTarget = false;
         tags = [

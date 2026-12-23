@@ -2,10 +2,29 @@
 # and may be overwritten by future invocations.  Please make changes
 # to /etc/nixos/configuration.nix instead.
 #
-# NOTA: los UUID de disco son PLACEHOLDERS de ejemplo. Regenerar en el host
-# real con `nixos-generate-config --show-hardware-config` o nixos-facter.
+# NOTA: los UUID de disco se pueden sobreescribir por entorno para
+# desplegar sin editar este archivo:
+#   SDN_ROOT_UUID  -> disco raíz btrfs (/, /home, /nix, /persist)
+#   SDN_SWAP_UUID  -> swap
+# Con `export SDN_ROOT_UUID=... SDN_SWAP_UUID=...` y nixos-rebuild --impure
+# se usan los valores reales del host. En evaluación pura (nix flake check)
+# no hay entorno y se usan los PLACEHOLDERS de ejemplo del repo público.
+# Regenerar en el host real con `nixos-generate-config --show-hardware-config`
+# o nixos-facter.
 { lib, modulesPath, ... }:
 
+let
+  rootUuid =
+    let
+      env = builtins.getEnv "SDN_ROOT_UUID";
+    in
+    if env != "" then env else "11111111-1111-1111-1111-111111111111";
+  swapUuid =
+    let
+      env = builtins.getEnv "SDN_SWAP_UUID";
+    in
+    if env != "" then env else "22222222-2222-2222-2222-222222222222";
+in
 {
   imports = [
     (modulesPath + "/profiles/qemu-guest.nix")
@@ -23,12 +42,12 @@
   boot.extraModulePackages = [ ];
 
   fileSystems."/" = {
-    device = "/dev/disk/by-uuid/11111111-1111-1111-1111-111111111111";
+    device = "/dev/disk/by-uuid/${rootUuid}";
     fsType = "btrfs";
   };
 
   fileSystems."/home" = {
-    device = "/dev/disk/by-uuid/11111111-1111-1111-1111-111111111111";
+    device = "/dev/disk/by-uuid/${rootUuid}";
     fsType = "btrfs";
     options = [ "subvol=home" ];
     # Impermanence persiste datos de usuario bajo /home: el filesystem
@@ -37,7 +56,7 @@
   };
 
   fileSystems."/nix" = {
-    device = "/dev/disk/by-uuid/11111111-1111-1111-1111-111111111111";
+    device = "/dev/disk/by-uuid/${rootUuid}";
     fsType = "btrfs";
     options = [ "subvol=nix" ];
   };
@@ -46,14 +65,14 @@
   # neededForBoot): el subvolumen debe estar disponible antes, no heredarse
   # del montaje del root. Es el mismo UUID que la raíz, subvolumen "persist".
   fileSystems."/persist" = {
-    device = "/dev/disk/by-uuid/11111111-1111-1111-1111-111111111111";
+    device = "/dev/disk/by-uuid/${rootUuid}";
     fsType = "btrfs";
     options = [ "subvol=persist" ];
     neededForBoot = true;
   };
 
   swapDevices = [
-    { device = "/dev/disk/by-uuid/22222222-2222-2222-2222-222222222222"; }
+    { device = "/dev/disk/by-uuid/${swapUuid}"; }
   ];
 
   nixpkgs.hostPlatform = lib.mkDefault "x86_64-linux";

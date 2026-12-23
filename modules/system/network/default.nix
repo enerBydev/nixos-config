@@ -16,7 +16,29 @@ _: {
         '';
       };
 
+      options.my.networking.lanAddress = lib.mkOption {
+        type = lib.types.str;
+        default =
+          let
+            env = builtins.getEnv "SDN_LAN_ADDRESS";
+          in
+          if env != "" then env else "192.0.2.10";
+        example = "192.168.122.211";
+        description = ''
+          IPv4 de la LAN del host. El default es el placeholder de ejemplo
+          RFC 5737 192.0.2.10: en evaluación pura (nix flake check) no hay
+          entorno y builtins.getEnv devuelve "". Para desplegar en el host
+          real sin editar archivos: exporta SDN_LAN_ADDRESS=<ip real> y usa
+          nixos-rebuild --impure (también lo consumen el server_url de
+          Headscale y el targetHost de Colmena en enerbyvm).
+        '';
+      };
+
       config = {
+        warnings =
+          lib.optional (config.my.networking.lanAddress == "192.0.2.10")
+            "my.networking.lanAddress usa la IP de ejemplo 192.0.2.10; exporta SDN_LAN_ADDRESS y usa nixos-rebuild --impure para desplegar en el host real.";
+
         networking.hostName = config.my.networking.hostName;
         networking.networkmanager.enable = true;
 
