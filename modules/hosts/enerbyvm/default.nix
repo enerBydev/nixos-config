@@ -199,6 +199,15 @@ in
     modules = enerbyvmModules;
   };
 
+  # Plantilla de instalación declarativa (issue #32), expuesta como output de
+  # disko para `disko-install`. No se importa en la configuración del host:
+  # así el arranque actual (GRUB BIOS sobre /dev/vda) no cambia. Se usa con
+  #   nix run 'github:nix-community/disko/latest#disko-install' -- \
+  #     --flake .#enerbyvm --disk vda /dev/vda
+  # ¡Ese comando FORMATEA /dev/vda! El prefijo _ evita que import-tree cargue
+  # _disko.nix como módulo flake-parts.
+  flake.diskoConfigurations.enerbyvm = import ./_disko.nix;
+
   # Hive de Colmena para desplegar por push en la LAN (ADR-0008).
   # La VM se alcanza por SSH con clave; el nodo se construye aquí
   # (buildOnTarget = false) salvo que se pida lo contrario.
