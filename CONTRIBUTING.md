@@ -1,7 +1,7 @@
 # Contributing
 
-Modelo de ramas y releases del proyecto: ver
-[ADR-0018](docs/internal/02-decisions/ADR-0018-modelo-de-ramas-y-releases-con-tags-y-changelog.md).
+Modelo de ramas y releases del proyecto (ADR-0018) documentado en el
+submódulo privado `docs/`.
 
 ## Flujo
 
@@ -72,4 +72,4 @@ Ejemplo: `feat(hosts): add enerbyservice profile`.
 ## Estilo
 
 - Formato: `nix fmt` (treefmt: nixfmt, statix, deadnix).
-- Documentación en el mismo commit que el cambio (ver docs/00-governance/documentation-conventions.md).
+- Documentación en el mismo commit que el cambio (convenciones en el submódulo privado `docs/`).

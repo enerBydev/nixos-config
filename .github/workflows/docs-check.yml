@@ -12,4 +12,5 @@ jobs:
         with:
           python-version: "3.12"
       - name: Validate documentation
+        if: hashFiles('docs/internal/tools/check-docs.sh') != ''
         run: bash docs/internal/tools/check-docs.sh
