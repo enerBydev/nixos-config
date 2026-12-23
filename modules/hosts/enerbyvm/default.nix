@@ -69,11 +69,16 @@ in {
     # estado presembrado; solo sobrevive lo declarado en el módulo.
     my.impermanence.enable = true;
 
-    # Wipe dirigido del root efímero (stage-1) limitado a una sola ruta de QA:
-    # valida el mecanismo en la VM real antes de ampliarlo a más rutas. La
-    # ruta la crea tmpfiles abajo (ver la lista de systemd.tmpfiles.rules).
+    # Wipe dirigido del root efímero (stage-1). Solo rutas desechables que
+    # no sean mountpoints:
+    # - /var/lib/ephemeral-test: ruta de QA creada por tmpfiles abajo.
+    # - /var/cache: datos de caché regenerables (FHS); los servicios de la VM
+    #   guardan su estado en /var/lib o /var/backup, nunca aquí.
+    # Se descartan /tmp y /var/tmp: la aserción del módulo las protege con
+    # todo su árbol y /var/tmp debe conservarse entre reinicios (FHS). Además
+    # /tmp suele ser tmpfs y el wipe rechazaría atravesar otro montaje.
     my.impermanence.wipe.enable = true;
-    my.impermanence.wipe.paths = [ "/var/lib/ephemeral-test" ];
+    my.impermanence.wipe.paths = [ "/var/lib/ephemeral-test" "/var/cache" ];
 
     # Estado de la malla: base de datos y claves de Headscale, más la
     # identidad del cliente Tailscale. Lo persiste el módulo de impermanencia
