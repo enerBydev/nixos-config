@@ -91,6 +91,16 @@
           '')
         ];
 
+        # nixosTest arranca con 1 core / 1024 MiB por defecto. El stack
+        # completo (Grafana, Loki, Prometheus, Alloy, ntfy, headscale...)
+        # satura ese único core: Alloy no consigue escribir en Prometheus y
+        # el camino de alerta agota su espera de 300 s. Solo afecta al nodo
+        # de test, no al host.
+        virtualisation = {
+          cores = 2;
+          memorySize = 2048;
+        };
+
         # QA: el host no trae sqlite3 ni restic en PATH; los añadimos solo al
         # nodo de test para verificar el snapshot de Grafana y el restore restic.
         environment.systemPackages = [
@@ -153,6 +163,10 @@
             machine.succeed(
                 f"stat -c '%U:%G %a' /persist/etc/ssh/{key} | grep -qx 'root:root 600'"
             )
+            # Convención: la pública es 644, no 600 (la privada es la 600).
+            machine.succeed(
+                f"stat -c '%U:%G %a' /persist/etc/ssh/{key}.pub | grep -qx 'root:root 644'"
+            )
 
         # Regresión #30h: environment.persistence no repara un directorio
         # preexistente con otro dueño. Se simula /persist/var/lib/grafana
@@ -163,7 +177,16 @@
         machine.succeed("stat -c '%U:%G %a' /var/lib/grafana | grep -qx 'grafana:grafana 755'")
         machine.succeed("systemctl start grafana")
         machine.wait_for_unit("grafana.service")
+
+        # Misma regresión #30i para Loki: /var/lib/loki es un bind mount de
+        # /persist/var/lib/loki. Se simula el dueño incorrecto y se prueba la
+        # reparación real de tmpfiles, no solo el estado de arranque.
+        machine.succeed("systemctl stop loki")
+        machine.succeed("chown root:root /persist/var/lib/loki")
+        machine.succeed("systemd-tmpfiles --create --prefix /var/lib/loki")
         machine.succeed("stat -c '%U:%G %a' /var/lib/loki | grep -qx 'loki:loki 755'")
+        machine.succeed("systemctl start loki")
+        machine.wait_for_unit("loki.service")
         # Prometheus: lo repara su StateDirectory (0700), no tmpfiles.
         machine.succeed(
             "stat -c '%U:%G %a' /var/lib/prometheus2 | grep -qx 'prometheus:prometheus 700'"

@@ -46,6 +46,17 @@
         description = "Create and repair persistent SSH host keys";
         wantedBy = [ "sshd.service" ];
         before = [ "sshd.service" ];
+        # /persist es el ÚNICO estado de SSH que sobrevive. Sin esta
+        # dependencia, si /persist no llegara a montarse, 'install -d'
+        # crearía /persist/etc/ssh en el root efímero y sshd arrancaría en
+        # silencio con claves desechables. RequiresMountsFor añade Requires=
+        # y After= sobre el .mount que contiene la ruta: si /persist falla,
+        # esta unidad falla antes del script y sshd falla de forma visible.
+        # No se añade ConditionPathIsMountPoint=/persist: una condición solo
+        # SALTA la unidad (no falla), y en el VM test /persist es un
+        # directorio del root del disco de test (no se importa la config de
+        # hardware), así que saltaría y sshd arrancaría sin claves.
+        unitConfig.RequiresMountsFor = [ "/persist" ];
         serviceConfig = {
           Type = "oneshot";
           RemainAfterExit = true;
@@ -63,9 +74,16 @@
             ${pkgs.openssh}/bin/ssh-keygen -t rsa -b 4096 -N "" -f /persist/etc/ssh/ssh_host_rsa_key
           fi
 
+          # Privadas 600 (sshd las rechaza si otro usuario puede leerlas);
+          # públicas 644 por convención. La .pub es derivable de la privada
+          # y sshd no la usa: si falta, no se hace fallar la unidad (set -eu).
           for key in /persist/etc/ssh/ssh_host_ed25519_key /persist/etc/ssh/ssh_host_rsa_key; do
             chmod 600 "$key"
             chown root:root "$key"
+            if [ -e "$key.pub" ]; then
+              chmod 644 "$key.pub"
+              chown root:root "$key.pub"
+            fi
           done
         '';
       };
