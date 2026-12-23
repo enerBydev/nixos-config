@@ -21,6 +21,27 @@
         # generar el hardware con nixos-facter/disko y configurar EFI
         # (systemd-boot o grub con efiSupport).
         my.boot.grubDevice = "nodev";
+
+        # Attic de producción (#49c): PostgreSQL + S3 compatible. El server
+        # profile ya importa el módulo atticd. Endpoint, bucket y región son
+        # PLACEHOLDERS documentados: sustitúyelos por los reales antes de
+        # desplegar (runbook binary-cache). Las credenciales solo se
+        # referencian por ruta: un EnvironmentFile fuera del store
+        # (sops/gestor de secretos) con AWS_ACCESS_KEY_ID y
+        # AWS_SECRET_ACCESS_KEY. La contraseña de PostgreSQL tampoco va aquí:
+        # llega en runtime con ATTIC_SERVER_DATABASE_URL.
+        my.atticd = {
+          enable = true;
+          database = "postgresql";
+          databaseUrl = "postgresql://attic@db.invalid:5432/attic";
+          storage = "s3";
+          s3 = {
+            endpoint = "https://s3.invalid";
+            bucket = "attic-enerbyservice-placeholder";
+            region = "us-east-1";
+            credentialsFile = "/run/secrets/atticd-s3.env";
+          };
+        };
       }
     ];
   };
