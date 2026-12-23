@@ -40,6 +40,17 @@ gitGraph
 7. Back-merge de `main` a `develop`.
 8. Hotfix: `hotfix/<N>-slug` desde `main` → `main` → tag → back-merge.
 
+## Entorno de desarrollo
+
+El devShell del flake trae las herramientas del proyecto (nixd, statix, deadnix,
+nixfmt, treefmt, sops, restic, attic, promtool, jq, etc.):
+
+```sh
+nix develop        # shell efímero
+# o con direnv (hay .envrc con "use flake"):
+direnv allow       # una vez por checkout; luego entra solo al cd
+```
+
 ## Commits
 
 Conventional Commits: `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `ci`, `build`.
