@@ -31,6 +31,7 @@ antes el host y el dispositivo.
 | [Backup](backup.md) | Backup restic, retención, restore verificado e impermanencia. | QA en enerbyvm [Hoy]; offsite previsto |
 | [Kernel](kernel.md) | Elegir kernel por host y añadir módulos out-of-tree de la misma instancia. | enerbyvm con defaults [Hoy] |
 | [Binary cache](binary-cache.md) | Desplegar Attic, generar claves y tokens, retención y GC. | [Previsto, no desplegado] |
+| [Remote builders](remote-builders.md) | Despachar builds a otra máquina y compartir caché. | [Previsto, no probado] |
 | [Install host](install-host.md) | Instalar o reinstalar una máquina. | Manual [Hoy]; nixos-anywhere + disko previsto |
 | [Observability](observability.md) | Métricas, logs, dashboards y backup de Grafana. | QA en enerbyvm [Hoy]; servidor real previsto |
 | [Mesh](mesh.md) | Malla zero-trust con Headscale y cliente Tailscale. | [Previsto, no probado] |

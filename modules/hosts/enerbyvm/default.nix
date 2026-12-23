@@ -7,6 +7,7 @@
       homeManager
       core
       kernel
+      builders
       network
       cache
       atticd
