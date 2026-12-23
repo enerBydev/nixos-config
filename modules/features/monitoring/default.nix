@@ -45,6 +45,10 @@
         exporters.node = {
           enable = true;
           listenAddress = "127.0.0.1";
+          # Colector systemd: expone node_systemd_unit_state, del que dependen
+          # las alertas de unidades fallidas (incluido el backup de Grafana).
+          # El módulo de NixOS añade AF_UNIX al sandbox cuando está activo.
+          enabledCollectors = [ "systemd" ];
         };
 
         # Sondas HTTP activas. El exporter escucha en loopback como el resto
@@ -228,10 +232,29 @@
                       summary: "Filesystem {{ $labels.device }} casi lleno en {{ $labels.instance }}"
                       description: "Algún punto de montaje de {{ $labels.device }} tiene menos del 10% libre desde hace 15 minutos (subvolúmenes agrupados por dispositivo)."
 
-                  # GrafanaBackupFailed no se define a propósito: node exporter
-                  # no tiene habilitado el colector systemd, así que no existe
-                  # node_systemd_unit_state para grafana-backup.service. El
-                  # backup se verifica en el VM test y con systemctl status.
+                  # Unidades systemd en failed. El colector systemd de node
+                  # exporter expone node_systemd_unit_state con los labels
+                  # name (unidad), state y type. La regla genérica cubre
+                  # cualquier unidad; GrafanaBackupFailed concreta el fallo del
+                  # backup diario con un mensaje accionable (ambas disparan
+                  # para grafana-backup.service: la específica no la excluye).
+                  - alert: SystemdUnitFailed
+                    expr: node_systemd_unit_state{state="failed"} == 1
+                    for: 5m
+                    labels:
+                      severity: warning
+                    annotations:
+                      summary: "Unidad systemd fallida: {{ $labels.name }}"
+                      description: "{{ $labels.name }} ({{ $labels.type }}) lleva 5 minutos en estado failed."
+
+                  - alert: GrafanaBackupFailed
+                    expr: node_systemd_unit_state{name="grafana-backup.service",state="failed"} == 1
+                    for: 5m
+                    labels:
+                      severity: warning
+                    annotations:
+                      summary: "Backup de Grafana fallando"
+                      description: "grafana-backup.service está en failed desde hace 5 minutos: revisa systemctl status grafana-backup.service y el espacio en /var/backup/grafana."
 
               # SLO de disponibilidad de las sondas HTTP (#41). Las recording
               # rules no agregan: conservan los labels del probe (instance es
