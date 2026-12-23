@@ -28,7 +28,7 @@
       settings = {
         user = {
           name = "enerBydev";
-          email = "enerby@users.noreply.github.com";
+          email = "234652815+enerBydev@users.noreply.github.com";
         };
         init.defaultBranch = "main";
       };
