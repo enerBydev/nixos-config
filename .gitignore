@@ -5,3 +5,4 @@ result-*
 supply-chain-out/
 *.orig
 .obsidian/
+.direnv
