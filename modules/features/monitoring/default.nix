@@ -421,6 +421,13 @@
             admin_password = "$__file{/run/secrets/grafana-admin-password}";
             secret_key = "$__file{/run/secrets/grafana-secret-key}";
           };
+          # WAL (Grafana 13, "[database] wal"): con el journal clásico el
+          # .backup del snapshot diario toma un lock exclusivo que compite
+          # con las escrituras de Grafana y produce SQLITE_BUSY. En WAL los
+          # lectores no bloquean al escritor (ni al revés). Grafana guarda
+          # el journal mode en la propia base: volver a false la deja en
+          # DELETE en el siguiente arranque.
+          database.wal = true;
         };
 
         # Datasources por código, apuntando a los servicios locales.
