@@ -5,7 +5,7 @@ Modelo de ramas y releases del proyecto: ver
 
 ## Flujo
 
-`mermaid
+```mermaid
 gitGraph
   commit id: "main vX.Y.Z"
   branch develop
@@ -28,7 +28,8 @@ gitGraph
   merge issue/12-flake
   checkout main
   merge develop id: "release vX.Y+1.Z"
-`
+```
+
 
 1. Todo empieza en un **Issue**.
 2. Rama `issue/<N>-slug` desde `develop`.
