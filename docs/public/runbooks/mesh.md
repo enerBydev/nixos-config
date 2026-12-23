@@ -1,6 +1,6 @@
 ---
 status: draft
-version: 0.5.2
+version: 0.5.3
 updated: 2026-12-22
 owner: enerby
 ---
@@ -114,8 +114,11 @@ La política de ejemplo:
 - `tagOwners`: `tag:server` y `tag:client` pertenecen a `enerby@`.
 - ACLs: `tag:client` -> `tag:server` solo a los puertos 22, 3000, 8080,
   8081, 9090 y 9093; `tag:client` -> `tag:client` en cualquier puerto.
-- Sin bloque `ssh`: Tailscale SSH no está habilitado (`tailscaled` no corre
-  con `--ssh`); el puerto 22 es SSH normal sobre la IP de Tailscale.
+- `ssh`: `tag:client` -> `tag:server` acepta Tailscale SSH para los
+  usuarios `root` y `enerby`. Solo se aplica si `tailscaled` corre con
+  `--ssh` (ver [Tailscale SSH](#tailscale-ssh-opcional-no-activo)); el
+  puerto 22 de `acls` sigue siendo el SSH normal y la LAN no pasa por
+  Tailscale SSH.
 - `tests`: `tag:client` -> `tag:server` acepta 22 y 3000 y deniega 9999;
   `tag:client` -> `tag:client` acepta 41641 (cualquier puerto). Resuelven
   contra nodos vivos: necesitan al menos un nodo con cada tag.
@@ -174,6 +177,43 @@ sudo systemctl restart headscale
   política anterior. Como `tag:client`/`tag:server` se resuelven contra
   nodos vivos, hay que etiquetar los nodos antes de recargar o la recarga
   falla.
+
+### Tailscale SSH (opcional, no activo)
+
+La política ya tiene el bloque `ssh`, pero Tailscale SSH **no está
+habilitado en el host en este ciclo**: `tailscaled` solo lo activa con
+`--ssh`. El puerto 22 de la ACL sigue siendo SSH normal, y la LAN no se ve
+afectada: Tailscale SSH intercepta el 22 **solo** en la interfaz tailnet.
+
+Para habilitarlo, añadir el flag al cliente del host:
+
+```nix
+services.tailscale.extraUpFlags = [ "--ssh" ];
+```
+
+(o, en caliente, `sudo tailscale set --ssh`). Requiere el bloque `ssh` de
+la política: sin él Tailscale SSH deniega todo aunque `acls` acepte el
+puerto 22.
+
+> **Advertencia de lockout:** con `--ssh`, si la política no acepta tu
+> usuario u origen, o `tailscaled` no arranca, pierdes el SSH por la malla.
+> El SSH por LAN (`192.168.122.211:22`) no se ve afectado, así que solo es
+> un lockout total si dependes exclusivamente de la malla.
+
+Revertirlo desde la consola de la VM (virt-manager/qemu), sin depender del SSH:
+
+1. Quitar `--ssh` de la configuración y reconstruir, o volver a la
+   generación anterior:
+
+   ```bash
+   sudo nixos-rebuild switch --flake .#enerbyvm   # ya sin --ssh
+   sudo nixos-rebuild switch --rollback           # o la generación previa
+   ```
+
+2. Parche inmediato sin reconstruir: `sudo systemctl stop tailscaled`
+   deja de interceptar el 22 en la malla (el SSH de LAN sigue).
+
+No probado en la VM: solo la validación de la política con Headscale 0.29.8.
 
 ### Alta de un nodo permanente con tags
 
@@ -407,6 +447,8 @@ instalado, no usa una cuenta de Tailscale Cloud y **confía en la CA local**
 - MagicDNS: resolución `<host>.enerbyvm.mesh` con `--accept-dns`
   (aquí `override_local_dns = false`).
 - DERP público (necesita internet) y cualquier nodo fuera de la LAN.
+- Tailscale SSH: el bloque `ssh` de la política está validado, pero
+  `tailscaled --ssh` no se ha activado ni probado en la VM.
 - ACL/policy: política de mínimo privilegio escrita y validada con
   `headscale policy check` contra una instancia temporal con nodos
   etiquetados, pero no recargada en la VM ni con nodos reales etiquetados;

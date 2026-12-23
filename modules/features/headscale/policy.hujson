@@ -47,10 +47,19 @@
     },
   ],
 
-  // Sin bloque "ssh": Tailscale SSH no está habilitado en esta malla
-  // (tailscaled no se arranca con --ssh). El puerto 22 de la ACL es SSH
-  // normal sobre la IP de Tailscale. Si se habilita, añadir aquí reglas
-  // con action/src/dst/users y probarlas antes de recargar.
+  // Tailscale SSH (solo si tailscaled arranca con --ssh). Intercepta el
+  // puerto 22 ÚNICAMENTE en la interfaz tailnet: el SSH de la LAN no pasa
+  // por aquí. Sin este bloque, Tailscale SSH deniega todo aunque la ACL
+  // acepte el puerto 22. Usuarios: root (administración) y enerby (dueño),
+  // los únicos que existen en los nodos de QA.
+  "ssh": [
+    {
+      "action": "accept",
+      "src": ["tag:client"],
+      "dst": ["tag:server"],
+      "users": ["root", "enerby"],
+    },
+  ],
 
   // Tests del esquema oficial (src/accept/deny): se ejecutan al cargar la
   // política y en cada escritura (policy check/set, recarga por SIGHUP) y
