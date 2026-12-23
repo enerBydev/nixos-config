@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.3.0](https://github.com/enerBydev/nixos-config/compare/v0.2.0...v0.3.0) (2026-12-23)
+
+
+### Features
+
+* **builders:** add remote builder module and runbook ([6033cf7](https://github.com/enerBydev/nixos-config/commit/6033cf7433e55d546ae77e840b2e7ef4be1e7639))
+* **deploy:** añadir hive Colmena para enerbyvm ([6320c2e](https://github.com/enerBydev/nixos-config/commit/6320c2e5d3acc919e132ec33fb1b0484a67cfc07))
+* **headscale:** regla SSH en la política y runbook de Tailscale SSH ([a2f0eb9](https://github.com/enerBydev/nixos-config/commit/a2f0eb9e5e44ba08ef5800f586d5f2a424d47433))
+* **impermanence:** wipe dirigido del root en stage-1 ([7e23a16](https://github.com/enerBydev/nixos-config/commit/7e23a167a0a7f5ac5eb4bf4bd17a11a9bdd9db62))
+
+
+### Bug Fixes
+
+* **impermanence:** asignar el dueño de cada servicio a su directorio persistido ([6abd77d](https://github.com/enerBydev/nixos-config/commit/6abd77d59f5323b8fccbf02baa2027d126a45b0d))
+* **impermanence:** rechazar subrutas críticas y montajes en el wipe ([dba1074](https://github.com/enerBydev/nixos-config/commit/dba1074e5b8913a66e97aa6a2fcf0f5384fb95ad))
+* **impermanence:** validar rutas del wipe y ampliar el test ([b3f22f8](https://github.com/enerBydev/nixos-config/commit/b3f22f83e93827020ae193d609f8430f241669de))
+* **ssh:** exigir /persist montado y reparar permisos de host keys\n\nObservaciones del evaluador sobre 09c690f:\n\n- ssh-host-keys añade RequiresMountsFor=/persist: sin el montaje,\n  'install -d' crearía /persist/etc/ssh en el root efímero y sshd\n  usaría claves desechables en silencio. No se usa\n  ConditionPathIsMountPoint porque una condición solo salta la unidad\n  y en el VM test /persist es un directorio del root de test (no se\n  importa la config de hardware), así que sshd se quedaría sin claves.\n- Permisos: privadas 600, públicas 644 (antes .pub quedaba 600).\n- Loki: el VM test ahora simula /persist/var/lib/loki root:root y\n  comprueba la reparación real de systemd-tmpfiles (loki:loki 755),\n  igual que Grafana, en vez de un stat del estado de arranque.\n- VM test con 2 cores / 2048 MiB: el default (1 core) agotaba la\n  espera de 300 s del camino de alerta por saturación. ([e20f501](https://github.com/enerBydev/nixos-config/commit/e20f50121658a10e45e265398a52c0e88e57a23e))
+* **ssh:** persistir solo las claves de host, no /etc/ssh ([09c690f](https://github.com/enerBydev/nixos-config/commit/09c690f0884f30a5f8fe7f6812dd8d2d59d8518b))
+
+
+### Documentation
+
+* **runbooks:** documentar alta de nodo permanente con tags ([45c5b25](https://github.com/enerBydev/nixos-config/commit/45c5b252bc5b68e1ca7037a9b3e34239176ac3ba))
+
+
+### Tests
+
+* **checks:** probar wipe stage-1 e impermanencia en nixosTest ([a6407ea](https://github.com/enerBydev/nixos-config/commit/a6407ea9faccb8ea59474e1db1f44e6e2e98af33))
+
 ## [0.2.0](https://github.com/enerBydev/nixos-config/compare/v0.1.0...v0.2.0) (2026-12-23)
 
 
