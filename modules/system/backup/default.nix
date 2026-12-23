@@ -38,7 +38,8 @@
       };
     };
 
-    config = lib.mkIf config.my.backup.restic.enable {
+    config = lib.mkMerge [
+      (lib.mkIf config.my.backup.restic.enable {
       # Un único job diario: init automático del repo, prune con retención
       # acotada y timer persistente (recupera la ejecución perdida al arrancar).
       services.restic.backups.daily = {
@@ -51,6 +52,7 @@
         timerConfig = {
           OnCalendar = "daily";
           Persistent = true;
+          RandomizedDelaySec = "10m";
         };
       };
 
@@ -66,15 +68,23 @@
         timerConfig = {
           OnCalendar = "daily";
           Persistent = true;
+          RandomizedDelaySec = "10m";
         };
       };
 
-      assertions = [
-        {
-          assertion = !config.my.backup.restic.offsite.enable || config.my.backup.restic.offsite.repository != "";
-          message = "my.backup.restic.offsite.repository debe definirse si offsite está habilitado";
-        }
-      ];
-    };
+      })
+      {
+        assertions = [
+          {
+            assertion = !config.my.backup.restic.offsite.enable || config.my.backup.restic.offsite.repository != "";
+            message = "my.backup.restic.offsite.repository debe definirse si offsite está habilitado";
+          }
+          {
+            assertion = !config.my.backup.restic.offsite.enable || lib.hasPrefix "/" config.my.backup.restic.offsite.passwordFile;
+            message = "my.backup.restic.offsite.passwordFile debe ser una ruta absoluta";
+          }
+        ];
+      }
+    ];
   };
 }
