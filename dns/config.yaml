@@ -1,0 +1,16 @@
+---
+providers:
+  config:
+    class: octodns.provider.yaml.YamlProvider
+    directory: ./dns/zones
+    default_ttl: 3600
+  cloudflare:
+    class: octodns_cloudflare.CloudflareProvider
+    token: env/CLOUDFLARE_API_TOKEN
+    pagerules: false
+zones:
+  "enerby.dev.":
+    sources:
+      - config
+    targets:
+      - cloudflare
