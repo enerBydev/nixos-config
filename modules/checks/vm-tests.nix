@@ -11,6 +11,9 @@
 
         # El test no dispone de la clave age del host.
         my.sops.enable = lib.mkForce false;
+        # ACME necesita red y el token de Cloudflare; sin sops no hay
+        # environmentFile, así que el proxy no se puede evaluar aquí.
+        my.proxy.enable = lib.mkForce false;
 
         # El marco de test aporta su propio pkgs y prohíbe definir nixpkgs.config.
         # Reutilizamos el pkgs del host (que ya lleva la política de unfree) y

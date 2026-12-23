@@ -30,6 +30,7 @@ in
       cache
       atticd
       headscale
+      proxy
       sops
       cosmic
       printing
@@ -170,6 +171,11 @@ in
     # Tailscale SSH probado en la VM (conexión por la malla desde un nodo
     # tag:client devolvió TS_SSH_OK): se habilita de forma declarativa.
     my.headscale.tailscaleSsh.enable = true;
+
+    # Proxy TLS (#28): Caddy sirve mesh.enerby.dev con un certificado de
+    # Let's Encrypt emitido por ACME DNS-01 contra Cloudflare. El reto no
+    # necesita el puerto 80, pero Caddy abre 80 y 443.
+    my.proxy.enable = true;
 
     networking.firewall.allowedTCPPorts = [ 8081 ];
 

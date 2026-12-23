@@ -45,6 +45,14 @@
       sops.secrets.atticd-env = lib.mkIf (lib.attrByPath [ "my" "atticd" "enable" ] false config) {
         sopsFile = ./atticd.yaml;
       };
+      # Token de API de Cloudflare para el reto ACME DNS-01 (lego lo lee
+      # como CLOUDFLARE_DNS_API_TOKEN). Solo se declara si el proxy está
+      # activo: es su environmentFile.
+      sops.secrets.cloudflare-dns-env = lib.mkIf (lib.attrByPath [
+        "my"
+        "proxy"
+        "enable"
+      ] false config) { };
     };
   };
 }
