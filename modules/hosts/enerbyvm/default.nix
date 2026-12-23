@@ -69,6 +69,12 @@ in {
     # estado presembrado; solo sobrevive lo declarado en el módulo.
     my.impermanence.enable = true;
 
+    # Wipe dirigido del root efímero (stage-1) limitado a una sola ruta de QA:
+    # valida el mecanismo en la VM real antes de ampliarlo a más rutas. La
+    # ruta la crea tmpfiles abajo (ver la lista de systemd.tmpfiles.rules).
+    my.impermanence.wipe.enable = true;
+    my.impermanence.wipe.paths = [ "/var/lib/ephemeral-test" ];
+
     # Estado de la malla: base de datos y claves de Headscale, más la
     # identidad del cliente Tailscale. Lo persiste el módulo de impermanencia
     # (con el dueño de cada servicio) cuando headscale/tailscale están activos:
@@ -80,6 +86,8 @@ in {
       "f /var/lib/restic/qa-password 0600 root root - REDACTED_QA_RESTIC_PASSWORD"
       "d /var/lib/backup-test 0755 root root -"
       "f /var/lib/backup-test/known.txt 0644 root root - contenido-de-prueba-qa"
+      # Ruta QA del wipe dirigido: se borra en stage-1 en cada arranque.
+      "d /var/lib/ephemeral-test 0755 root root -"
     ];
 
     my.sops.enable = true;
