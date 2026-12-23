@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.4.0](https://github.com/enerBydev/nixos-config/compare/v0.3.0...v0.4.0) (2026-12-23)
+
+
+### Features
+
+* **backup:** add optional offsite restic repository ([340e6db](https://github.com/enerBydev/nixos-config/commit/340e6dbea4b59a94f19632acbace70cbea4fc2f3))
+* **monitoring:** habilitar colector systemd y alertas de unidades ([0a4813c](https://github.com/enerBydev/nixos-config/commit/0a4813ce9f6ae5db8c26354ddb944496276c2fdd))
+
+
+### Bug Fixes
+
+* **backup:** assert offsite options unconditionally and stagger timers ([c72efc5](https://github.com/enerBydev/nixos-config/commit/c72efc5b9a7f0c1ff0631c35bacb44197a4ff268))
+* **monitoring:** acotar SystemdUnitFailed y probar el colector systemd ([047a54b](https://github.com/enerBydev/nixos-config/commit/047a54bcb6b7b0ac9c3f136d10c7bf56616efcb7))
+* **monitoring:** alertar fsck con FsckFailed y fijar el filtro systemd con promtool ([11c5a6c](https://github.com/enerBydev/nixos-config/commit/11c5a6c86be317c2c9d8890ed8022d48c5916319))
+
+
+### Tests
+
+* **hibernation:** add swap and resume preflight to the VM test ([7316b8c](https://github.com/enerBydev/nixos-config/commit/7316b8cef89156dfbb8f2970093fa6ca4512efbe))
+* **monitoring:** fija el for de SystemdUnitFailed con un caso a 4m ([00f2b90](https://github.com/enerBydev/nixos-config/commit/00f2b9050b0ed9942c3cc1f6406e50fa860ceff4))
+
 ## [0.3.0](https://github.com/enerBydev/nixos-config/compare/v0.2.0...v0.3.0) (2026-12-23)
 
 
