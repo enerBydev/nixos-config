@@ -349,14 +349,32 @@
         configuration = {
           route = {
             receiver = "ntfy";
+            # name solo existe en las alertas de unidades systemd: agrupar por
+            # él separa cada unidad fallida (dos unidades distintas son dos
+            # incidentes y no deben compartir notificación) y deja igual al
+            # resto, que no lleva ese label (valor vacío).
             group_by = [
               "alertname"
               "instance"
+              "name"
             ];
             group_wait = "30s";
             group_interval = "5m";
             repeat_interval = "4h";
           };
+          # Inhibición: grafana-backup.service dispara la alerta específica y
+          # la genérica de unidades. Mientras GrafanaBackupFailed esté activa,
+          # SystemdUnitFailed no vuelve a notificar la misma unidad. equal usa
+          # los labels comunes reales de ambas reglas (ambas nacen de
+          # node_systemd_unit_state): instance identifica el host/exporter y
+          # name la unidad.
+          inhibit_rules = [
+            {
+              source_matchers = [ "alertname=\"GrafanaBackupFailed\"" ];
+              target_matchers = [ "alertname=\"SystemdUnitFailed\"" ];
+              equal = [ "instance" "name" ];
+            }
+          ];
           receivers = [
             {
               name = "ntfy";
