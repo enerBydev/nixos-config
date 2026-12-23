@@ -115,6 +115,10 @@ in {
     # afectada. Ver docs/public/runbooks/mesh.md.
     my.headscale.policyFile = ../../features/headscale/policy.hujson;
 
+    # Tailscale SSH probado en la VM (conexión por la malla desde un nodo
+    # tag:client devolvió TS_SSH_OK): se habilita de forma declarativa.
+    my.headscale.tailscaleSsh.enable = true;
+
     networking.firewall.allowedTCPPorts = [ 8081 ];
 
     # QA: la VM es desechable y Colmena se conecta como `enerby`, así que ese
