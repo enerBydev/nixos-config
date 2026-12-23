@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.6.0](https://github.com/enerBydev/nixos-config/compare/v0.5.0...v0.6.0) (2026-12-23)
+
+
+### Features
+
+* **atticd:** perfil de producción con PostgreSQL y S3\n\n- Opciones my.atticd.database/databaseUrl, storage y s3.{endpoint,bucket,\n  region,credentialsFile}; los defaults de QA (SQLite + local) no cambian.\n- enerbyservice activa Attic con PostgreSQL + S3 y placeholders\n  documentados. Assertions: URL postgresql:// y S3 completo con\n  credentialsFile absoluto.\n- credentialsFile se añade como EnvironmentFile de atticd (fuera del\n  store, vía sops u otro gestor); el secreto HS256 sigue igual.\n- Runbook binary-cache: perfil de producción y lo que falta (credenciales,\n  bucket, PostgreSQL, despliegue).\n\nVerificado: enerbyservice evalúa su toplevel, el drvPath de enerbyvm no\ncambia (jcr5hdpgi9hbsgn5c4lgfrmy206cs77n) y\nnix flake check --all-systems --no-build pasa. ([9d0abe3](https://github.com/enerBydev/nixos-config/commit/9d0abe3713eb7fa7b5e91a0cab4e695123c020cc))
+* **dev:** add default devShell with project tooling ([e96e1de](https://github.com/enerBydev/nixos-config/commit/e96e1de408d3f06818ef1216bac91ab65fcad8f4))
+* **impermanence:** ampliar el wipe dirigido de enerbyvm a /var/cache ([745c164](https://github.com/enerBydev/nixos-config/commit/745c164e77db810dfd80c3fce079d992d24cd721))
+* **impermanence:** enable scoped stage-1 wipe on enerbyvm for QA ([9ee1060](https://github.com/enerBydev/nixos-config/commit/9ee10601a5c9aa0c722d3af8cd4a48c1b2705aaa))
+
+
+### Bug Fixes
+
+* **monitoring:** habilitar WAL en Grafana y esperar lock en backup SQLite\n\nEl backup diario (.backup) competía con las escrituras de Grafana y\nproducía 'database is locked (5) (SQLITE_BUSY)'. database.wal = true\n(opción de Grafana 13) deja leer mientras se escribe, y .timeout 60000\nhace que sqlite3 espere en vez de fallar si aún hay contención.\n\nVM test con KVM: SQLITE_BUSY pasa de 8/14 a 3, todos en el arranque de\nGrafana antes del backup; PRAGMA integrity_check sigue en ok tanto en el\nsnapshot como tras el restore de restic. Ref [#27](https://github.com/enerBydev/nixos-config/issues/27)s. ([f69960c](https://github.com/enerBydev/nixos-config/commit/f69960c02f90b8bdea772f24bfbfcf412f28a176))
+* **monitoring:** inhibir SystemdUnitFailed cuando GrafanaBackupFailed está activa ([385c2bd](https://github.com/enerBydev/nixos-config/commit/385c2bdf7e75149e71c7c0d78ff8097f24825901))
+
+
+### Documentation
+
+* **planning:** sync issue system, roadmap and child backlog ([f31a343](https://github.com/enerBydev/nixos-config/commit/f31a34398432b312f4856c002404cfb39581eb90))
+
+
+### Tests
+
+* **monitoring:** acotar el for de SystemdUnitFailed a 5m con un caso a 5m ([e1c6854](https://github.com/enerBydev/nixos-config/commit/e1c6854009cba647ef3110529b1a1d2093852229))
+
 ## [0.5.0](https://github.com/enerBydev/nixos-config/compare/v0.4.0...v0.5.0) (2026-12-23)
 
 
