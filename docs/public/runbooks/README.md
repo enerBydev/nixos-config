@@ -24,6 +24,7 @@ antes el host y el dispositivo.
 | Runbook | Cuándo usarlo | Estado |
 |---|---|---|
 | [Deploy](deploy.md) | Aplicar o probar un cambio en un host. | [Hoy] local; push/pull previsto |
+| [Deploy Colmena](deploy-colmena.md) | Desplegar `enerbyvm` por push en la LAN con el hive de Colmena. | Hive [Hoy]; apply previsto |
 | [Rollback](rollback.md) | Volver a una generación anterior. | [Hoy] local; snapshots previsto |
 | [Disaster recovery](disaster-recovery.md) | Recuperar un host tras perder disco, boot o datos. | Rebuild [Hoy]; restore restic previsto |
 | [Secret rotation](secret-rotation.md) | Rotar valores o recipients de sops. | Descifrado [Hoy]; rotación [Previsto] |
