@@ -1,4 +1,12 @@
-{ self, inputs, ... }: {
+{ self, inputs, ... }:
+let
+  # Configuración NixOS completa de la VM, compartida entre la definición
+  # del flake (nixosConfigurations) y el hive de Colmena.
+  enerbyvmModules = [
+    ./_hardware-configuration.nix
+    self.nixosModules.enerbyvm
+  ];
+in {
   # Agregador con toda la configuración del host. Lo consumen tanto la
   # definición real del host como los VM tests (más la config de hardware).
   flake.nixosModules.enerbyvm = { lib, ... }: {
@@ -108,12 +116,40 @@
     my.headscale.policyFile = ../../features/headscale/policy.hujson;
 
     networking.firewall.allowedTCPPorts = [ 8081 ];
+
+    # QA: la VM es desechable y Colmena se conecta como `enerby`, así que ese
+    # usuario necesita sudo sin contraseña para activar perfiles. NUNCA copiar
+    # esta regla a una máquina de producción.
+    security.sudo.extraRules = [
+      {
+        users = [ "enerby" ];
+        commands = [
+          {
+            command = "ALL";
+            options = [ "NOPASSWD" ];
+          }
+        ];
+      }
+    ];
   };
 
   flake.nixosConfigurations.enerbyvm = inputs.nixpkgs.lib.nixosSystem {
-    modules = [
-      ./_hardware-configuration.nix
-      self.nixosModules.enerbyvm
-    ];
+    modules = enerbyvmModules;
+  };
+
+  # Hive de Colmena para desplegar por push en la LAN (ADR-0008).
+  # La VM se alcanza por SSH con clave; el nodo se construye aquí
+  # (buildOnTarget = false) salvo que se pida lo contrario.
+  flake.colmenaHive = inputs.colmena.lib.makeHive {
+    meta.nixpkgs = import inputs.nixpkgs { system = "x86_64-linux"; };
+    enerbyvm = {
+      imports = enerbyvmModules;
+      deployment = {
+        targetHost = "192.0.2.10";
+        targetUser = "enerby";
+        buildOnTarget = false;
+        tags = [ "vm" "qa" ];
+      };
+    };
   };
 }
