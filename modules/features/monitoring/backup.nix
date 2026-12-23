@@ -38,8 +38,11 @@
 
             ${pkgs.coreutils}/bin/rm -f "$partial"
             trap '${pkgs.coreutils}/bin/rm -f "$partial"' EXIT
-            # .backup es consistente en caliente; el mv final es atómico.
-            ${pkgs.sqlite}/bin/sqlite3 "$db" ".backup '$partial'"
+            # .timeout 60000 (ms): si Grafana tiene la base bloqueada
+            # (migración o escrituras), sqlite3 espera hasta 60 s en vez de
+            # fallar al instante con SQLITE_BUSY. .backup es consistente en
+            # caliente; el mv final es atómico.
+            ${pkgs.sqlite}/bin/sqlite3 "$db" ".timeout 60000" ".backup '$partial'"
             ${pkgs.coreutils}/bin/mv -f "$partial" "$snapshot"
             trap - EXIT
 
