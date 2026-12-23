@@ -163,55 +163,131 @@
     # copia de su lógica.
     checks.impermanence-wipe-assertions =
       let
-        configFor = path: (pkgs.nixos {
-          imports = [ self.nixosModules.impermanence ];
-          # El módulo persiste directorios del usuario enerby; la aserción
-          # necesita que el usuario exista al evaluar la configuración.
-          users.users.enerby = { isNormalUser = true; home = "/home/enerby"; };
-          system.stateVersion = "26.11";
-          my.impermanence = {
-            enable = true;
-            wipe = {
-              enable = true;
-              paths = [ path ];
+        configFor =
+          path:
+          (pkgs.nixos {
+            imports = [ self.nixosModules.impermanence ];
+            # El módulo persiste directorios del usuario enerby; la aserción
+            # necesita que el usuario exista al evaluar la configuración.
+            users.users.enerby = {
+              isNormalUser = true;
+              home = "/home/enerby";
             };
-          };
-        }).config;
+            system.stateVersion = "26.11";
+            my.impermanence = {
+              enable = true;
+              wipe = {
+                enable = true;
+                paths = [ path ];
+              };
+            };
+          }).config;
 
-        failedIndexes = path:
+        failedIndexes =
+          path:
           let
-            assertions = (configFor path).assertions;
+            inherit ((configFor path)) assertions;
           in
-          builtins.filter (index: !(builtins.elemAt assertions index).assertion)
-            (builtins.genList (index: index) (builtins.length assertions));
+          builtins.filter (index: !(builtins.elemAt assertions index).assertion) (
+            builtins.genList (index: index) (builtins.length assertions)
+          );
 
         baseline = failedIndexes "/var/lib/wipe-baseline";
         accepted = path: failedIndexes path == baseline;
 
         failures = lib.runTests {
-          testRejectsRoot = { expr = accepted "/"; expected = false; };
-          testRejectsRelative = { expr = accepted "var/lib/ephemeral"; expected = false; };
-          testRejectsParent = { expr = accepted "/var/../etc/passwd"; expected = false; };
-          testRejectsTrailingParent = { expr = accepted "/var/lib/.."; expected = false; };
-          testRejectsDoubleSlash = { expr = accepted "/var//lib/ephemeral"; expected = false; };
-          testRejectsHome = { expr = accepted "/home"; expected = false; };
-          testRejectsHomeSubpath = { expr = accepted "/home/enerby"; expected = false; };
-          testRejectsRootSubpath = { expr = accepted "/root/.ssh"; expected = false; };
-          testRejectsPersistSubpath = { expr = accepted "/persist/var/lib/foo"; expected = false; };
-          testRejectsNixSubpath = { expr = accepted "/nix/store/foo"; expected = false; };
-          testRejectsEtcSubpath = { expr = accepted "/etc/ssh"; expected = false; };
-          testRejectsBootSubpath = { expr = accepted "/boot/loader"; expected = false; };
-          testRejectsDevSubpath = { expr = accepted "/dev/sda"; expected = false; };
-          testRejectsProcSubpath = { expr = accepted "/proc/1"; expected = false; };
-          testRejectsSysSubpath = { expr = accepted "/sys/class"; expected = false; };
-          testRejectsRunSubpath = { expr = accepted "/run/secrets"; expected = false; };
-          testRejectsTmpSubpath = { expr = accepted "/tmp/foo"; expected = false; };
-          testRejectsVarLogSubpath = { expr = accepted "/var/log/journal/x"; expected = false; };
-          testRejectsVarTmpSubpath = { expr = accepted "/var/tmp/x"; expected = false; };
-          testRejectsVarExact = { expr = accepted "/var"; expected = false; };
-          testRejectsVarLibExact = { expr = accepted "/var/lib"; expected = false; };
-          testAcceptsEphemeral = { expr = accepted "/var/lib/ephemeral"; expected = true; };
-          testAcceptsEphemeralTest = { expr = accepted "/var/lib/ephemeral-test"; expected = true; };
+          testRejectsRoot = {
+            expr = accepted "/";
+            expected = false;
+          };
+          testRejectsRelative = {
+            expr = accepted "var/lib/ephemeral";
+            expected = false;
+          };
+          testRejectsParent = {
+            expr = accepted "/var/../etc/passwd";
+            expected = false;
+          };
+          testRejectsTrailingParent = {
+            expr = accepted "/var/lib/..";
+            expected = false;
+          };
+          testRejectsDoubleSlash = {
+            expr = accepted "/var//lib/ephemeral";
+            expected = false;
+          };
+          testRejectsHome = {
+            expr = accepted "/home";
+            expected = false;
+          };
+          testRejectsHomeSubpath = {
+            expr = accepted "/home/enerby";
+            expected = false;
+          };
+          testRejectsRootSubpath = {
+            expr = accepted "/root/.ssh";
+            expected = false;
+          };
+          testRejectsPersistSubpath = {
+            expr = accepted "/persist/var/lib/foo";
+            expected = false;
+          };
+          testRejectsNixSubpath = {
+            expr = accepted "/nix/store/foo";
+            expected = false;
+          };
+          testRejectsEtcSubpath = {
+            expr = accepted "/etc/ssh";
+            expected = false;
+          };
+          testRejectsBootSubpath = {
+            expr = accepted "/boot/loader";
+            expected = false;
+          };
+          testRejectsDevSubpath = {
+            expr = accepted "/dev/sda";
+            expected = false;
+          };
+          testRejectsProcSubpath = {
+            expr = accepted "/proc/1";
+            expected = false;
+          };
+          testRejectsSysSubpath = {
+            expr = accepted "/sys/class";
+            expected = false;
+          };
+          testRejectsRunSubpath = {
+            expr = accepted "/run/secrets";
+            expected = false;
+          };
+          testRejectsTmpSubpath = {
+            expr = accepted "/tmp/foo";
+            expected = false;
+          };
+          testRejectsVarLogSubpath = {
+            expr = accepted "/var/log/journal/x";
+            expected = false;
+          };
+          testRejectsVarTmpSubpath = {
+            expr = accepted "/var/tmp/x";
+            expected = false;
+          };
+          testRejectsVarExact = {
+            expr = accepted "/var";
+            expected = false;
+          };
+          testRejectsVarLibExact = {
+            expr = accepted "/var/lib";
+            expected = false;
+          };
+          testAcceptsEphemeral = {
+            expr = accepted "/var/lib/ephemeral";
+            expected = true;
+          };
+          testAcceptsEphemeralTest = {
+            expr = accepted "/var/lib/ephemeral-test";
+            expected = true;
+          };
         };
       in
       if failures == [ ] then

@@ -13,7 +13,13 @@
   # Virtio, qemu-guest-agent y módulos de disco del perfil de invitado QEMU.
   imports = [ (modulesPath + "/profiles/qemu-guest.nix") ];
 
-  boot.initrd.availableKernelModules = [ "virtio_pci" "virtio_blk" "ahci" "sd_mod" "sr_mod" ];
+  boot.initrd.availableKernelModules = [
+    "virtio_pci"
+    "virtio_blk"
+    "ahci"
+    "sd_mod"
+    "sr_mod"
+  ];
   boot.kernelModules = [ ];
   boot.extraModulePackages = [ ];
 
@@ -26,7 +32,12 @@
 
   # Swap sin partición dedicada: se crea el archivo al activar. Ajustar el
   # tamaño a la RAM real antes de usar hibernación.
-  swapDevices = [ { device = "/swapfile"; size = 4096; } ];
+  swapDevices = [
+    {
+      device = "/swapfile";
+      size = 4096;
+    }
+  ];
 
   nixpkgs.hostPlatform = "x86_64-linux";
 }

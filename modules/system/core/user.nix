@@ -1,19 +1,30 @@
-{ ... }: {
-  flake.nixosModules.user = { config, lib, pkgs, ... }: {
-    users.users.enerby = {
-      isNormalUser = true;
-      description = "enerby";
-      extraGroups = [ "networkmanager" "wheel" ];
-      shell = pkgs.zsh;
-      openssh.authorizedKeys.keys = [ "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKr0/LVBl8x1U9pR8RsPmzVcWaOrJhVJK+noglEyeJuR enerby@enerbyvm" ];
+_: {
+  flake.nixosModules.user =
+    {
+      config,
+      lib,
+      pkgs,
+      ...
+    }:
+    {
+      users.users.enerby = {
+        isNormalUser = true;
+        description = "enerby";
+        extraGroups = [
+          "networkmanager"
+          "wheel"
+        ];
+        shell = pkgs.zsh;
+        openssh.authorizedKeys.keys = [
+          "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKr0/LVBl8x1U9pR8RsPmzVcWaOrJhVJK+noglEyeJuR enerby@enerbyvm"
+        ];
+      };
+      # Solo con sops activo: sin la clave age (p. ej. la VM de test) se mantiene
+      # el comportamiento por defecto y root puede hacer 'su' sin contraseña.
+      users.mutableUsers = lib.mkIf config.my.sops.enable false;
+      users.users.enerby.hashedPasswordFile = lib.mkIf config.my.sops.enable config.sops.secrets.user-password.path;
+      # NixOS es dueño de la cuenta y del shell de login. La configuración
+      # interactiva de zsh vive en Home Manager (modules/home/users/enerby).
+      programs.zsh.enable = true;
     };
-    # Solo con sops activo: sin la clave age (p. ej. la VM de test) se mantiene
-    # el comportamiento por defecto y root puede hacer 'su' sin contraseña.
-    users.mutableUsers = lib.mkIf config.my.sops.enable false;
-    users.users.enerby.hashedPasswordFile =
-      lib.mkIf config.my.sops.enable config.sops.secrets.user-password.path;
-    # NixOS es dueño de la cuenta y del shell de login. La configuración
-    # interactiva de zsh vive en Home Manager (modules/home/users/enerby).
-    programs.zsh.enable = true;
-  };
 }

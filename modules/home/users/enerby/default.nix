@@ -1,4 +1,4 @@
-{ ... }: {
+_: {
   flake.homeModules.enerby = { pkgs, config, ... }: {
     home.username = "enerby";
     home.homeDirectory = "/home/enerby";
@@ -72,7 +72,10 @@
       autosuggestion = {
         enable = true;
         highlight = "fg=#6c6c6c";
-        strategy = [ "history" "completion" ];
+        strategy = [
+          "history"
+          "completion"
+        ];
       };
 
       # Completions extra + menú de selección.
@@ -113,7 +116,9 @@
     programs.broot.enableZshIntegration = true;
     programs.atuin.enable = true;
     programs.atuin.enableZshIntegration = true;
-    programs.atuin.settings = { auto_sync = false; };
+    programs.atuin.settings = {
+      auto_sync = false;
+    };
     programs.yazi.enable = true;
     programs.yazi.enableZshIntegration = true;
     programs.carapace.enable = true;

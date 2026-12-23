@@ -6,7 +6,8 @@ let
     ./_hardware-configuration.nix
     self.nixosModules.enerbyvm
   ];
-in {
+in
+{
   # Agregador con toda la configuración del host. Lo consumen tanto la
   # definición real del host como los VM tests (más la config de hardware).
   flake.nixosModules.enerbyvm = { lib, pkgs, ... }: {
@@ -53,7 +54,10 @@ in {
       passwordFile = "/var/lib/restic/qa-password";
       # El snapshot de Grafana viaja en la misma copia restic que los datos
       # de prueba: el backup local de Grafana ya no queda solo en el disco.
-      paths = [ "/var/lib/backup-test" "/var/backup/grafana" ];
+      paths = [
+        "/var/lib/backup-test"
+        "/var/backup/grafana"
+      ];
     };
 
     # Orden entre unidades reales (verificado con nix eval):
@@ -61,7 +65,10 @@ in {
     # ejecutarse después de grafana-backup.service. `wants` arranca el backup
     # de Grafana si aún no corrió; `after` espera a que termine.
     systemd.services.restic-backups-daily = {
-      wants = [ "grafana-backup.service" "restic-qa-password.service" ];
+      wants = [
+        "grafana-backup.service"
+        "restic-qa-password.service"
+      ];
       after = [ "grafana-backup.service" ];
     };
 
@@ -78,7 +85,10 @@ in {
     # todo su árbol y /var/tmp debe conservarse entre reinicios (FHS). Además
     # /tmp suele ser tmpfs y el wipe rechazaría atravesar otro montaje.
     my.impermanence.wipe.enable = true;
-    my.impermanence.wipe.paths = [ "/var/lib/ephemeral-test" "/var/cache" ];
+    my.impermanence.wipe.paths = [
+      "/var/lib/ephemeral-test"
+      "/var/cache"
+    ];
 
     # Estado de la malla: base de datos y claves de Headscale, más la
     # identidad del cliente Tailscale. Lo persiste el módulo de impermanencia
@@ -184,7 +194,10 @@ in {
         targetHost = "192.0.2.10"; # IP de ejemplo; cambiar por la del host
         targetUser = "enerby";
         buildOnTarget = false;
-        tags = [ "vm" "qa" ];
+        tags = [
+          "vm"
+          "qa"
+        ];
       };
     };
   };

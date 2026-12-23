@@ -51,6 +51,19 @@ nix develop        # shell efímero
 direnv allow       # una vez por checkout; luego entra solo al cd
 ```
 
+## Formato y hooks
+
+treefmt (nixfmt, statix y deadnix) se configura en `modules/dev/formatting.nix`.
+
+- `nix fmt`: formatea todo el repo.
+- `nix fmt -- --ci`: modo CI; falla si hay algo por formatear (treefmt
+  reescribe los archivos y sale con código 1).
+- git-hooks: el hook `treefmt` se declara en el mismo módulo y corre como parte
+  de `nix flake check` (`checks.<system>.pre-commit`). También se puede lanzar
+  a mano con `nix build .#checks.x86_64-linux.pre-commit`.
+
+Antes de abrir una PR, ejecuta `nix fmt` y revisa que `nix flake check` pase.
+
 ## Commits
 
 Conventional Commits: `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `ci`, `build`.

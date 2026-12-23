@@ -1,5 +1,12 @@
 { inputs, ... }: {
-  flake.nixosModules.impermanence = { config, lib, pkgs, options, ... }:
+  flake.nixosModules.impermanence =
+    {
+      config,
+      lib,
+      pkgs,
+      options,
+      ...
+    }:
     let
       cfg = config.my.impermanence;
 
@@ -40,17 +47,20 @@
       ];
 
       segments = path: lib.splitString "/" path;
-      isCanonicalAbsolute = path:
+      isCanonicalAbsolute =
+        path:
         lib.hasPrefix "/" path
         && !(lib.elem "" (lib.tail (segments path)))
         && !(lib.elem "." (segments path))
         && !(lib.elem ".." (segments path));
 
-      isSafeWipePath = path:
+      isSafeWipePath =
+        path:
         isCanonicalAbsolute path
         && !(lib.elem path protectedExactly)
         && !(lib.any (p: path == p || lib.hasPrefix (p + "/") path) protectedWithChildren);
-    in {
+    in
+    {
       imports = [ inputs.impermanence.nixosModules.impermanence ];
 
       options.my.impermanence = {
@@ -108,69 +118,128 @@
             # sobre /etc/ssh los oculta (sshd.service falla). Las claves de
             # host viven en /persist/etc/ssh y las gestiona ssh-host-keys
             # (modules/system/network).
-            directories =
-              [
-                "/var/log"
-                "/var/lib/nixos"
-                "/var/lib/systemd/coredump"
-                # Token de la caché Attic (cliente).
-                "/var/lib/attic"
-              ]
-              # Estado de servicios con usuario estático. impermanence crea la
-              # carpeta en /persist con el dueño y modo indicados y el bind
-              # mount los hereda: sin esto nace root:root 0755 y el servicio no
-              # puede escribir en su propio stateDir (Grafana falla en su
-              # ExecStartPre al enlazar su configuración). Se condicionan al
-              # servicio porque `directories` es una lista y no admite mkIf por
-              # elemento; lib.optionals consigue lo mismo sobre el valor.
-              ++ lib.optionals config.services.grafana.enable [
-                { directory = "/var/lib/grafana"; user = "grafana"; group = "grafana"; mode = "0755"; }
-              ]
-              ++ lib.optionals config.services.loki.enable [
-                { directory = "/var/lib/loki"; user = "loki"; group = "loki"; mode = "0755"; }
-              ]
-              ++ lib.optionals config.services.prometheus.enable [
-                # Prometheus no es DynamicUser: su stateDir por defecto en
-                # nixpkgs es "prometheus2" (/var/lib/prometheus2).
-                { directory = "/var/lib/prometheus2"; user = "prometheus"; group = "prometheus"; mode = "0755"; }
-              ]
-              ++ lib.optionals config.services.headscale.enable [
-                # El módulo de nixpkgs usa StateDirectoryMode = "0750".
-                { directory = "/var/lib/headscale"; user = "headscale"; group = "headscale"; mode = "0750"; }
-              ]
-              ++ lib.optionals config.services.tailscale.enable [
-                # tailscaled no fija User=: corre como root.
-                { directory = "/var/lib/tailscale"; user = "root"; group = "root"; mode = "0755"; }
-              ]
-              ++ lib.optionals (config.services.restic.backups != { }) [
-                # Contraseña del repositorio restic y su estado.
-                { directory = "/var/lib/restic"; user = "root"; group = "root"; mode = "0700"; }
-              ]
-              ++ lib.optionals (config.services.grafana.enable || config.services.restic.backups != { }) [
-                # Repositorio local de QA y snapshots de Grafana.
-                { directory = "/var/backup"; user = "root"; group = "root"; mode = "0700"; }
-              ]
-              ++ lib.optionals (options ? sops && config.sops.age.keyFile != null) [
-                # Clave age del host usada por sops-nix.
-                { directory = "/var/lib/sops-nix"; user = "root"; group = "root"; mode = "0700"; }
-              ]
-              # Servicios con DynamicUser. systemd expone /var/lib/<nombre>
-              # como symlink a /var/lib/private/<nombre> y gestiona el
-              # ownership transitorio al arrancar el servicio; en reposo la
-              # carpeta persistida es root:root 0700. Se persiste la ruta real
-              # (verificado con systemctl show -p StateDirectory).
-              ++ lib.optionals config.services.ntfy-sh.enable [
-                { directory = "/var/lib/private/ntfy-sh"; user = "root"; group = "root"; mode = "0700"; }
-              ]
-              ++ lib.optionals config.services.prometheus.alertmanager.enable [
-                { directory = "/var/lib/private/alertmanager"; user = "root"; group = "root"; mode = "0700"; }
-              ]
-              ++ lib.optionals config.services.alloy.enable [
-                { directory = "/var/lib/private/alloy"; user = "root"; group = "root"; mode = "0700"; }
-              ]
-              ++ lib.optionals config.services.atticd.enable [
-                { directory = "/var/lib/private/atticd"; user = "root"; group = "root"; mode = "0700"; }
-              ];
+            directories = [
+              "/var/log"
+              "/var/lib/nixos"
+              "/var/lib/systemd/coredump"
+              # Token de la caché Attic (cliente).
+              "/var/lib/attic"
+            ]
+            # Estado de servicios con usuario estático. impermanence crea la
+            # carpeta en /persist con el dueño y modo indicados y el bind
+            # mount los hereda: sin esto nace root:root 0755 y el servicio no
+            # puede escribir en su propio stateDir (Grafana falla en su
+            # ExecStartPre al enlazar su configuración). Se condicionan al
+            # servicio porque `directories` es una lista y no admite mkIf por
+            # elemento; lib.optionals consigue lo mismo sobre el valor.
+            ++ lib.optionals config.services.grafana.enable [
+              {
+                directory = "/var/lib/grafana";
+                user = "grafana";
+                group = "grafana";
+                mode = "0755";
+              }
+            ]
+            ++ lib.optionals config.services.loki.enable [
+              {
+                directory = "/var/lib/loki";
+                user = "loki";
+                group = "loki";
+                mode = "0755";
+              }
+            ]
+            ++ lib.optionals config.services.prometheus.enable [
+              # Prometheus no es DynamicUser: su stateDir por defecto en
+              # nixpkgs es "prometheus2" (/var/lib/prometheus2).
+              {
+                directory = "/var/lib/prometheus2";
+                user = "prometheus";
+                group = "prometheus";
+                mode = "0755";
+              }
+            ]
+            ++ lib.optionals config.services.headscale.enable [
+              # El módulo de nixpkgs usa StateDirectoryMode = "0750".
+              {
+                directory = "/var/lib/headscale";
+                user = "headscale";
+                group = "headscale";
+                mode = "0750";
+              }
+            ]
+            ++ lib.optionals config.services.tailscale.enable [
+              # tailscaled no fija User=: corre como root.
+              {
+                directory = "/var/lib/tailscale";
+                user = "root";
+                group = "root";
+                mode = "0755";
+              }
+            ]
+            ++ lib.optionals (config.services.restic.backups != { }) [
+              # Contraseña del repositorio restic y su estado.
+              {
+                directory = "/var/lib/restic";
+                user = "root";
+                group = "root";
+                mode = "0700";
+              }
+            ]
+            ++ lib.optionals (config.services.grafana.enable || config.services.restic.backups != { }) [
+              # Repositorio local de QA y snapshots de Grafana.
+              {
+                directory = "/var/backup";
+                user = "root";
+                group = "root";
+                mode = "0700";
+              }
+            ]
+            ++ lib.optionals (options ? sops && config.sops.age.keyFile != null) [
+              # Clave age del host usada por sops-nix.
+              {
+                directory = "/var/lib/sops-nix";
+                user = "root";
+                group = "root";
+                mode = "0700";
+              }
+            ]
+            # Servicios con DynamicUser. systemd expone /var/lib/<nombre>
+            # como symlink a /var/lib/private/<nombre> y gestiona el
+            # ownership transitorio al arrancar el servicio; en reposo la
+            # carpeta persistida es root:root 0700. Se persiste la ruta real
+            # (verificado con systemctl show -p StateDirectory).
+            ++ lib.optionals config.services.ntfy-sh.enable [
+              {
+                directory = "/var/lib/private/ntfy-sh";
+                user = "root";
+                group = "root";
+                mode = "0700";
+              }
+            ]
+            ++ lib.optionals config.services.prometheus.alertmanager.enable [
+              {
+                directory = "/var/lib/private/alertmanager";
+                user = "root";
+                group = "root";
+                mode = "0700";
+              }
+            ]
+            ++ lib.optionals config.services.alloy.enable [
+              {
+                directory = "/var/lib/private/alloy";
+                user = "root";
+                group = "root";
+                mode = "0700";
+              }
+            ]
+            ++ lib.optionals config.services.atticd.enable [
+              {
+                directory = "/var/lib/private/atticd";
+                user = "root";
+                group = "root";
+                mode = "0700";
+              }
+            ];
 
             # machine-id no se persiste: systemd la genera en cada arranque y el
             # bind mount de archivo falla cuando /etc/machine-id ya existe ("A file
@@ -261,7 +330,9 @@
 
                 # Solo exactas: /var y /var/lib pueden contener efímeros
                 # legítimos (p. ej. /var/lib/ephemeral-test).
-                for protected in ${lib.escapeShellArgs (map (p: "/sysroot" + p) (lib.remove "/" protectedExactly))}; do
+                for protected in ${
+                  lib.escapeShellArgs (map (p: "/sysroot" + p) (lib.remove "/" protectedExactly))
+                }; do
                   if [ "$target" = "$protected" ]; then
                     reject "$path" "es la ruta protegida ''${protected#/sysroot} ('$target')"
                   fi

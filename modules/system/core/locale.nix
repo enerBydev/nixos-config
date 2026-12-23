@@ -1,5 +1,5 @@
-{ ... }: {
-  flake.nixosModules.locale = { ... }: {
+_: {
+  flake.nixosModules.locale = _: {
     time.timeZone = "America/Matamoros";
     i18n.defaultLocale = "es_MX.UTF-8";
     console.keyMap = "la-latin1";

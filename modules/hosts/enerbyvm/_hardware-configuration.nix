@@ -4,51 +4,57 @@
 #
 # NOTA: los UUID de disco son PLACEHOLDERS de ejemplo. Regenerar en el host
 # real con `nixos-generate-config --show-hardware-config` o nixos-facter.
-{ config, lib, pkgs, modulesPath, ... }:
+{ lib, modulesPath, ... }:
 
 {
-  imports =
-    [ (modulesPath + "/profiles/qemu-guest.nix")
-    ];
+  imports = [
+    (modulesPath + "/profiles/qemu-guest.nix")
+  ];
 
-  boot.initrd.availableKernelModules = [ "ahci" "xhci_pci" "virtio_pci" "sr_mod" "virtio_blk" ];
+  boot.initrd.availableKernelModules = [
+    "ahci"
+    "xhci_pci"
+    "virtio_pci"
+    "sr_mod"
+    "virtio_blk"
+  ];
   boot.initrd.kernelModules = [ ];
   boot.kernelModules = [ "kvm-amd" ];
   boot.extraModulePackages = [ ];
 
-  fileSystems."/" =
-    { device = "/dev/disk/by-uuid/11111111-1111-1111-1111-111111111111";
-      fsType = "btrfs";
-    };
+  fileSystems."/" = {
+    device = "/dev/disk/by-uuid/11111111-1111-1111-1111-111111111111";
+    fsType = "btrfs";
+  };
 
-  fileSystems."/home" =
-    { device = "/dev/disk/by-uuid/11111111-1111-1111-1111-111111111111";
-      fsType = "btrfs";
-      options = [ "subvol=home" ];
-      # Impermanence persiste datos de usuario bajo /home: el filesystem
-      # efímero que los contiene debe estar disponible antes de los bind mounts.
-      neededForBoot = true;
-    };
+  fileSystems."/home" = {
+    device = "/dev/disk/by-uuid/11111111-1111-1111-1111-111111111111";
+    fsType = "btrfs";
+    options = [ "subvol=home" ];
+    # Impermanence persiste datos de usuario bajo /home: el filesystem
+    # efímero que los contiene debe estar disponible antes de los bind mounts.
+    neededForBoot = true;
+  };
 
-  fileSystems."/nix" =
-    { device = "/dev/disk/by-uuid/11111111-1111-1111-1111-111111111111";
-      fsType = "btrfs";
-      options = [ "subvol=nix" ];
-    };
+  fileSystems."/nix" = {
+    device = "/dev/disk/by-uuid/11111111-1111-1111-1111-111111111111";
+    fsType = "btrfs";
+    options = [ "subvol=nix" ];
+  };
 
   # Impermanence monta el estado desde /persist en stage 1 (bind mounts
   # neededForBoot): el subvolumen debe estar disponible antes, no heredarse
   # del montaje del root. Es el mismo UUID que la raíz, subvolumen "persist".
-  fileSystems."/persist" =
-    { device = "/dev/disk/by-uuid/11111111-1111-1111-1111-111111111111";
-      fsType = "btrfs";
-      options = [ "subvol=persist" ];
-      neededForBoot = true;
-    };
+  fileSystems."/persist" = {
+    device = "/dev/disk/by-uuid/11111111-1111-1111-1111-111111111111";
+    fsType = "btrfs";
+    options = [ "subvol=persist" ];
+    neededForBoot = true;
+  };
 
-  swapDevices =
-    [ { device = "/dev/disk/by-uuid/22222222-2222-2222-2222-222222222222"; }
-    ];
+  swapDevices = [
+    { device = "/dev/disk/by-uuid/22222222-2222-2222-2222-222222222222"; }
+  ];
 
   nixpkgs.hostPlatform = lib.mkDefault "x86_64-linux";
 }

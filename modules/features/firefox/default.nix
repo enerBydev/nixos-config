@@ -1,5 +1,5 @@
-{ ... }: {
-  flake.nixosModules.firefox = { ... }: {
+_: {
+  flake.nixosModules.firefox = _: {
     programs.firefox.enable = true;
   };
 }

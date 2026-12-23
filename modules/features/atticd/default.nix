@@ -1,14 +1,19 @@
-{ ... }: {
-  flake.nixosModules.atticd = { config, lib, options, ... }:
+_: {
+  flake.nixosModules.atticd =
+    {
+      config,
+      lib,
+      options,
+      ...
+    }:
     let
       cfg = config.my.atticd;
       # Secreto HS256 del servidor: sops en los hosts reales, ruta de
       # runtime en los tests (sin clave age).
       serverEnvFile =
-        if config.my.sops.enable
-        then config.sops.secrets.atticd-env.path
-        else "/run/secrets/atticd.env";
-    in {
+        if config.my.sops.enable then config.sops.secrets.atticd-env.path else "/run/secrets/atticd.env";
+    in
+    {
       options.my.atticd = {
         enable = lib.mkEnableOption "servidor Attic (caché binaria)";
         cacheName = lib.mkOption {
@@ -37,7 +42,10 @@
           '';
         };
         database = lib.mkOption {
-          type = lib.types.enum [ "sqlite" "postgresql" ];
+          type = lib.types.enum [
+            "sqlite"
+            "postgresql"
+          ];
           default = "sqlite";
           description = ''
             Base de datos del servidor. SQLite es el default (QA, un nodo);
@@ -55,7 +63,10 @@
           '';
         };
         storage = lib.mkOption {
-          type = lib.types.enum [ "local" "s3" ];
+          type = lib.types.enum [
+            "local"
+            "s3"
+          ];
           default = "local";
           description = ''
             Almacenamiento de los NAR: disco local (QA) o S3 compatible
@@ -102,11 +113,13 @@
               message = "my.atticd.databaseUrl debe ser una URL postgresql:// cuando database = \"postgresql\"";
             }
             {
-              assertion = cfg.storage != "s3" || (cfg.s3.endpoint != "" && cfg.s3.bucket != "" && cfg.s3.region != "");
+              assertion =
+                cfg.storage != "s3" || (cfg.s3.endpoint != "" && cfg.s3.bucket != "" && cfg.s3.region != "");
               message = "my.atticd.s3.endpoint, bucket y region son obligatorios cuando storage = \"s3\"";
             }
             {
-              assertion = cfg.storage != "s3" || (cfg.s3.credentialsFile != "" && lib.hasPrefix "/" cfg.s3.credentialsFile);
+              assertion =
+                cfg.storage != "s3" || (cfg.s3.credentialsFile != "" && lib.hasPrefix "/" cfg.s3.credentialsFile);
               message = "my.atticd.s3.credentialsFile debe ser una ruta absoluta cuando storage = \"s3\"";
             }
           ];
@@ -118,49 +131,50 @@
             environmentFile = serverEnvFile;
             settings = {
               listen = "127.0.0.1:8080";
-              allowed-hosts = [ "127.0.0.1:8080" "localhost:8080" ];
+              allowed-hosts = [
+                "127.0.0.1:8080"
+                "localhost:8080"
+              ];
               api-endpoint = "http://127.0.0.1:8080/";
               # SQLite es válido y sigue siendo el default (QA). En producción
               # se recomienda PostgreSQL (config-template.toml).
               database.url =
-                if cfg.database == "sqlite"
-                then "sqlite:///var/lib/atticd/server.db?mode=rwc"
-                else cfg.databaseUrl;
+                if cfg.database == "sqlite" then "sqlite:///var/lib/atticd/server.db?mode=rwc" else cfg.databaseUrl;
               storage =
-                if cfg.storage == "local"
-                then {
-                  type = "local";
-                  path = "/var/lib/atticd/storage";
-                }
-                else {
-                  type = "s3";
-                  inherit (cfg.s3) endpoint bucket region;
-                };
+                if cfg.storage == "local" then
+                  {
+                    type = "local";
+                    path = "/var/lib/atticd/storage";
+                  }
+                else
+                  {
+                    type = "s3";
+                    inherit (cfg.s3) endpoint bucket region;
+                  };
               garbage-collection.interval = "12 hours";
             };
           };
 
           # El módulo de nixpkgs fija un único EnvironmentFile; con S3 hay que
           # añadir el de credenciales además del secreto HS256.
-          systemd.services.atticd.serviceConfig.EnvironmentFile =
-            lib.mkIf (cfg.storage == "s3")
-              (lib.mkForce [ serverEnvFile cfg.s3.credentialsFile ]);
+          systemd.services.atticd.serviceConfig.EnvironmentFile = lib.mkIf (cfg.storage == "s3") (
+            lib.mkForce [
+              serverEnvFile
+              cfg.s3.credentialsFile
+            ]
+          );
         })
 
         # Cliente existente (modules/system/cache): misma opción, pero solo se
         # activa cuando ya se conoce la clave pública de la caché.
-        (lib.mkIf
-          (cfg.enable
-            && cfg.publicKey != ""
-            && options ? my.cache.attic)
-          {
-            my.cache.attic = {
-              enable = true;
-              url = "http://127.0.0.1:8080/" + cfg.cacheName;
-              publicKey = cfg.publicKey;
-              tokenFile = cfg.tokenFile;
-            };
-          })
+        (lib.mkIf (cfg.enable && cfg.publicKey != "" && options ? my.cache.attic) {
+          my.cache.attic = {
+            enable = true;
+            url = "http://127.0.0.1:8080/" + cfg.cacheName;
+            inherit (cfg) publicKey;
+            inherit (cfg) tokenFile;
+          };
+        })
       ];
     };
 }

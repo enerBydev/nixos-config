@@ -10,9 +10,9 @@
     # aquí se hace lo mismo.
     checks.promtool-slo-tests =
       let
-        rulesYaml = lib.concatMapStringsSep "\n"
-          (rule: if builtins.typeOf rule == "path" then builtins.readFile rule else rule)
-          self.nixosConfigurations.enerbyvm.config.services.prometheus.rules;
+        rulesYaml = lib.concatMapStringsSep "\n" (
+          rule: if builtins.typeOf rule == "path" then builtins.readFile rule else rule
+        ) self.nixosConfigurations.enerbyvm.config.services.prometheus.rules;
 
         # Casos (intervalo 1m = scrape_interval por defecto de las sondas):
         #   a) arranque en frío (10m de fallos): no disparan.
@@ -91,14 +91,16 @@
                         description: "La disponibilidad de http://127.0.0.1:3000/api/health en 6h es 0.9916666666666667 (objetivo >= 0.995)."
         '';
       in
-      pkgs.runCommand "promtool-slo-tests" {
-        # promtool vive en el output cli de pkgs.prometheus en nixpkgs 26.11.
-        nativeBuildInputs = [ pkgs.prometheus.cli ];
-      } ''
-        cp ${pkgs.writeText "rules.yaml" rulesYaml} rules.yaml
-        cp ${pkgs.writeText "slo-tests.yaml" sloTests} slo-tests.yaml
-        promtool test rules slo-tests.yaml
-        mkdir -p $out
-      '';
+      pkgs.runCommand "promtool-slo-tests"
+        {
+          # promtool vive en el output cli de pkgs.prometheus en nixpkgs 26.11.
+          nativeBuildInputs = [ pkgs.prometheus.cli ];
+        }
+        ''
+          cp ${pkgs.writeText "rules.yaml" rulesYaml} rules.yaml
+          cp ${pkgs.writeText "slo-tests.yaml" sloTests} slo-tests.yaml
+          promtool test rules slo-tests.yaml
+          mkdir -p $out
+        '';
   };
 }

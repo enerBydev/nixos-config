@@ -1,7 +1,13 @@
-{ ... }: {
-  flake.nixosModules.nix = { ... }: {
-    nix.settings.experimental-features = [ "nix-command" "flakes" ];
-    nix.settings.trusted-users = [ "root" "@wheel" ];
+_: {
+  flake.nixosModules.nix = _: {
+    nix.settings.experimental-features = [
+      "nix-command"
+      "flakes"
+    ];
+    nix.settings.trusted-users = [
+      "root"
+      "@wheel"
+    ];
     # Retención acotada del journal: sin esto el journal crece sin límite.
     # extraConfig fue eliminado en 26.11; el equivalente es settings.Journal.
     services.journald.settings.Journal.SystemMaxUse = "500M";
@@ -15,6 +21,11 @@
     # ambos reescriben el store y el coste en I/O y tiempo de build no está
     # cuantificado en esta VM. Decidir con medición antes de activar los dos.
     # Política ADR-0004: nunca allowUnfree global.
-    nixpkgs.config.allowUnfreePackages = [ "sublimetext4" "obsidian" "unrar" "zsh-abbr" ];
+    nixpkgs.config.allowUnfreePackages = [
+      "sublimetext4"
+      "obsidian"
+      "unrar"
+      "zsh-abbr"
+    ];
   };
 }

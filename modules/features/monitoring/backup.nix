@@ -1,5 +1,11 @@
-{ ... }: {
-  flake.nixosModules.monitoring-backup = { config, lib, pkgs, ... }:
+_: {
+  flake.nixosModules.monitoring-backup =
+    {
+      config,
+      lib,
+      pkgs,
+      ...
+    }:
     let
       # Ruta real de la base: desde Grafana 13 vive en
       # ${config.services.grafana.dataDir}/data/grafana.db, no en la raíz de
@@ -7,7 +13,8 @@
       databasePath = config.services.grafana.settings.database.path;
       backupDir = "/var/backup/grafana";
       retentionDays = 7;
-    in {
+    in
+    {
       # Backup local de Grafana: copia consistente de SQLite (sin parar el
       # servicio) y retención de 7 días. No requiere servidor externo.
       systemd.tmpfiles.rules = [

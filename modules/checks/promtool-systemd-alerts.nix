@@ -10,9 +10,9 @@
     # aquí se hace lo mismo.
     checks.promtool-systemd-alerts =
       let
-        rulesYaml = lib.concatMapStringsSep "\n"
-          (rule: if builtins.typeOf rule == "path" then builtins.readFile rule else rule)
-          self.nixosConfigurations.enerbyvm.config.services.prometheus.rules;
+        rulesYaml = lib.concatMapStringsSep "\n" (
+          rule: if builtins.typeOf rule == "path" then builtins.readFile rule else rule
+        ) self.nixosConfigurations.enerbyvm.config.services.prometheus.rules;
 
         # Casos (intervalo 1m; for: 5m, así que a los 4m aún no dispara y
         # a los 5m sí):
@@ -125,14 +125,16 @@
                   exp_alerts: []
         '';
       in
-      pkgs.runCommand "promtool-systemd-alerts" {
-        # promtool vive en el output cli de pkgs.prometheus en nixpkgs 26.11.
-        nativeBuildInputs = [ pkgs.prometheus.cli ];
-      } ''
-        cp ${pkgs.writeText "rules.yaml" rulesYaml} rules.yaml
-        cp ${pkgs.writeText "systemd-tests.yaml" systemdTests} systemd-tests.yaml
-        promtool test rules systemd-tests.yaml
-        mkdir -p $out
-      '';
+      pkgs.runCommand "promtool-systemd-alerts"
+        {
+          # promtool vive en el output cli de pkgs.prometheus en nixpkgs 26.11.
+          nativeBuildInputs = [ pkgs.prometheus.cli ];
+        }
+        ''
+          cp ${pkgs.writeText "rules.yaml" rulesYaml} rules.yaml
+          cp ${pkgs.writeText "systemd-tests.yaml" systemdTests} systemd-tests.yaml
+          promtool test rules systemd-tests.yaml
+          mkdir -p $out
+        '';
   };
 }
