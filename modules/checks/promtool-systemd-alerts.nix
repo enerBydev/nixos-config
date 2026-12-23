@@ -14,10 +14,10 @@
           (rule: if builtins.typeOf rule == "path" then builtins.readFile rule else rule)
           self.nixosConfigurations.enerbyvm.config.services.prometheus.rules;
 
-        # Casos (intervalo 1m; for: 5m, así que a los 10m ya está resuelto
-        # y a los 4m aún no):
+        # Casos (intervalo 1m; for: 5m, así que a los 4m aún no dispara y
+        # a los 5m sí):
         #   a) broken.service failed: SystemdUnitFailed no dispara a los 4m
-        #      (for sin cumplir) y sí a los 10m.
+        #      (for sin cumplir) y sí a los 5m (for cumplido) y a los 10m.
         #   b) user@, session scope, slice failed y unidad sana: no disparan.
         #   c) grafana-backup.service failed: GrafanaBackupFailed dispara.
         #   d) fsck failed: FsckFailed (critical) dispara y la genérica NO
@@ -37,6 +37,19 @@
                 - eval_time: 4m
                   alertname: SystemdUnitFailed
                   exp_alerts: []
+                # Justo al cumplirse el for: ya dispara. Con el caso de 4m
+                # (sin alerta) el for queda acotado a (4m, 5m].
+                - eval_time: 5m
+                  alertname: SystemdUnitFailed
+                  exp_alerts:
+                    - exp_labels:
+                        name: broken.service
+                        state: failed
+                        type: service
+                        severity: warning
+                      exp_annotations:
+                        summary: "Unidad systemd fallida: broken.service"
+                        description: "broken.service (service) lleva 5 minutos en estado failed."
                 - eval_time: 10m
                   alertname: SystemdUnitFailed
                   exp_alerts:
