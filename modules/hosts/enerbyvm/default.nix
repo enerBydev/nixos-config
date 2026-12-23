@@ -31,6 +31,7 @@ in
       atticd
       headscale
       proxy
+      containers
       sops
       cosmic
       printing
@@ -176,6 +177,11 @@ in
     # Let's Encrypt emitido por ACME DNS-01 contra Cloudflare. El reto no
     # necesita el puerto 80, pero Caddy abre 80 y 443.
     my.proxy.enable = true;
+
+    # QA del slice de contenedores (#35): contenedor NixOS declarativo
+    # (systemd-nspawn) para probar la vía de "servicios del sistema" de
+    # OQ-009. Se desactiva en el test de VM para no añadir carga.
+    my.containers.enable = true;
 
     networking.firewall.allowedTCPPorts = [ 8081 ];
 
