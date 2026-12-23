@@ -59,7 +59,7 @@ construyen juntos, se despliegan juntos y se revierten juntos.
 | enerbyvm | Entorno de pruebas en VM. | Definido en el repo |
 
 Solo `enerbyvm` existe hoy como configuración; el resto son objetivos de
-diseño. Detalle en [docs/public/hosts.md](docs/public/hosts.md).
+diseño.
 
 ## Estructura
 
@@ -67,8 +67,7 @@ diseño. Detalle en [docs/public/hosts.md](docs/public/hosts.md).
 |---|---|
 | `flake.nix` | Inputs y punto de entrada (`mkFlake` + `import-tree`). |
 | `modules/` | Todo el sistema, un módulo flake-parts por archivo `.nix`. |
-| `docs/public/` | Documentación para quien usa o configura el proyecto. |
-| `docs/internal/` | Documentación de construcción: arquitectura, decisiones y plan. |
+| `docs/` | Submódulo privado con la documentación del proyecto (de uso e interna). |
 | `secrets/` | Secretos cifrados con sops (previsto). |
 
 ## Cómo empezar
@@ -86,15 +85,14 @@ Para construir el host de pruebas sin tocar el sistema:
 nix build .#nixosConfigurations.enerbyvm.config.system.build.toplevel
 ```
 
-La guía completa está en
-[docs/public/getting-started.md](docs/public/getting-started.md).
+La documentación vive en el submódulo privado `docs/`
+(`git submodule update --init docs` si tienes acceso).
 
 ## Documentación
 
-- [Arquitectura](docs/public/architecture.md): cómo se compone el sistema.
-- [Primeros pasos](docs/public/getting-started.md): requisitos y comandos.
-- [Configuración](docs/public/configuration.md): cómo se organiza y se edita.
-- [Hosts](docs/public/hosts.md): qué máquina es qué y qué políticas comparte.
+Este repositorio no incluye la documentación en su historial: `docs/` es un
+submódulo git privado con la documentación de uso y la interna (arquitectura,
+decisiones y plan).
 
 ## Contribuir
 
@@ -104,5 +102,6 @@ está en [CONTRIBUTING.md](CONTRIBUTING.md).
 ## Verificación
 
 ```bash
+git submodule update --init docs
 bash docs/internal/tools/check-docs.sh
 ```

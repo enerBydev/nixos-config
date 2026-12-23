@@ -181,12 +181,18 @@
             files = [ ];
 
             users.enerby = {
+              # Deben coincidir con xdg.userDirs de modules/home/users/enerby
+              # (nombres en inglés, fuente única de verdad).
               directories = [
+                "Desktop"
                 "Documents"
                 "Downloads"
                 "Pictures"
                 "Videos"
                 "Music"
+                "Templates"
+                "Public"
+                "Projects"
                 ".ssh"
                 ".config/sops"
                 ".local/share"

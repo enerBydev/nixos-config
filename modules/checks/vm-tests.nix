@@ -46,11 +46,15 @@
             # como argv (visible con ps) ni en logs. Sin set -x y sin
             # imprimirla: solo el hash llega al fichero de entorno.
             hash="$(${pkgs.coreutils}/bin/head -c 32 /dev/urandom | ${pkgs.coreutils}/bin/base64 -w0 | ${pkgs.mkpasswd}/bin/mkpasswd -m bcrypt -R 10 -s)"
+            # Token también aleatorio y efímero: no hay credenciales fijas en el repo.
+            token="$(${pkgs.ntfy-sh}/bin/ntfy token generate)"
             {
               printf 'NTFY_AUTH_USERS=alertmanager:%s:user\n' "$hash"
-              printf 'NTFY_AUTH_TOKENS=alertmanager:REDACTED\n'
+              printf 'NTFY_AUTH_TOKENS=alertmanager:%s\n' "$token"
               printf 'NTFY_AUTH_ACCESS=alertmanager:enerbyvm-qa-alerts:read-write\n'
             } > /run/ntfy-auth-env
+            printf 'ntfy:\n  auth:\n    token: %s\n' "$token" > /run/alertmanager-ntfy-auth.yml
+            printf '%s\n' "$token" > /run/ntfy-qa-token
           '';
           serviceConfig = {
             Type = "oneshot";
@@ -58,7 +62,7 @@
             # umask 077 ya crea el fichero 0600 de root. /run es tmpfs
             # (desaparece al apagar la VM) y además se borra el hash al parar
             # la unidad: no sobrevive ni en la imagen de disco.
-            ExecStopPost = "${pkgs.coreutils}/bin/rm -f /run/ntfy-auth-env";
+            ExecStopPost = "${pkgs.coreutils}/bin/rm -f /run/ntfy-auth-env /run/alertmanager-ntfy-auth.yml /run/ntfy-qa-token";
           };
         };
         services.ntfy-sh.environmentFile = lib.mkForce "/run/ntfy-auth-env";
@@ -84,12 +88,12 @@
         };
         services.atticd.environmentFile = lib.mkForce "/run/atticd-qa.env";
         services.prometheus.alertmanager-ntfy.extraConfigFiles = lib.mkForce [
-          (pkgs.writeText "alertmanager-ntfy-auth-qa.yml" ''
-            ntfy:
-              auth:
-                token: REDACTED
-          '')
+          "/run/alertmanager-ntfy-auth.yml"
         ];
+        systemd.services.alertmanager-ntfy = {
+          wants = [ "ntfy-auth-qa.service" ];
+          after = [ "ntfy-auth-qa.service" ];
+        };
 
         # nixosTest arranca con 1 core / 1024 MiB por defecto. El stack
         # completo (Grafana, Loki, Prometheus, Alloy, ntfy, headscale...)
@@ -329,12 +333,13 @@
         # ntfy recibió el mensaje: se lee el cache del topic con poll=1 (no
         # consume) y con el token del usuario del puente. El puente usa la
         # anotación summary como título y description como cuerpo.
+        token = machine.succeed("cat /run/ntfy-qa-token").strip()
         machine.wait_until_succeeds(
-            "curl -sf -H 'Authorization: Bearer REDACTED' 'http://127.0.0.1:2586/enerbyvm-qa-alerts/json?poll=1' | grep -q QAAlertPathTest",
+            "curl -sf -H 'Authorization: Bearer " + token + "' 'http://127.0.0.1:2586/enerbyvm-qa-alerts/json?poll=1' | grep -q QAAlertPathTest",
             timeout=180,
         )
         firing = machine.succeed(
-            "curl -sf -H 'Authorization: Bearer REDACTED' 'http://127.0.0.1:2586/enerbyvm-qa-alerts/json?poll=1' | grep QAAlertPathTest | head -1"
+            "curl -sf -H 'Authorization: Bearer " + token + "' 'http://127.0.0.1:2586/enerbyvm-qa-alerts/json?poll=1' | grep QAAlertPathTest | head -1"
         ).strip()
         assert '"event":"message"' in firing, firing
         assert '"priority":4' in firing, firing

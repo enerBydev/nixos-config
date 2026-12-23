@@ -1,8 +1,26 @@
 { ... }: {
-  flake.homeModules.enerby = { pkgs, ... }: {
+  flake.homeModules.enerby = { pkgs, config, ... }: {
     home.username = "enerby";
     home.homeDirectory = "/home/enerby";
     home.stateVersion = "26.11";
+
+    # Nombres de directorios XDG explícitos (en inglés) para que coincidan
+    # exactamente con la lista de modules/system/impermanence. Sin esto,
+    # xdg-user-dirs crea los directorios en el idioma del locale (es_MX)
+    # mientras impermanence persistía los nombres ingleses.
+    xdg.userDirs = {
+      enable = true;
+      createDirectories = true;
+      desktop = "${config.home.homeDirectory}/Desktop";
+      documents = "${config.home.homeDirectory}/Documents";
+      download = "${config.home.homeDirectory}/Downloads";
+      music = "${config.home.homeDirectory}/Music";
+      pictures = "${config.home.homeDirectory}/Pictures";
+      videos = "${config.home.homeDirectory}/Videos";
+      templates = "${config.home.homeDirectory}/Templates";
+      publicShare = "${config.home.homeDirectory}/Public";
+      projects = "${config.home.homeDirectory}/Projects";
+    };
 
     # Identidad de Git del usuario.
     programs.git = {

@@ -9,7 +9,7 @@ let
 in {
   # Agregador con toda la configuración del host. Lo consumen tanto la
   # definición real del host como los VM tests (más la config de hardware).
-  flake.nixosModules.enerbyvm = { lib, ... }: {
+  flake.nixosModules.enerbyvm = { lib, pkgs, ... }: {
     imports = with self.nixosModules; [
       enerbyvmSystem
       homeManager
@@ -61,7 +61,7 @@ in {
     # ejecutarse después de grafana-backup.service. `wants` arranca el backup
     # de Grafana si aún no corrió; `after` espera a que termine.
     systemd.services.restic-backups-daily = {
-      wants = [ "grafana-backup.service" ];
+      wants = [ "grafana-backup.service" "restic-qa-password.service" ];
       after = [ "grafana-backup.service" ];
     };
 
@@ -85,10 +85,28 @@ in {
     # (con el dueño de cada servicio) cuando headscale/tailscale están activos:
     # declararlo aquí otra vez sería un dirPath duplicado.
 
-    # Contraseña QA (documentada en el runbook) y datos de prueba del restore.
+    # Contraseña del repo restic de QA: se genera aleatoriamente en el arranque
+    # y nunca está en claro en el repo. Vive en /var/lib/restic (persistido).
+    systemd.services.restic-qa-password = {
+      description = "Generar contraseña aleatoria para el repositorio restic de QA";
+      wantedBy = [ "multi-user.target" ];
+      before = [ "restic-backups-daily.service" ];
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        UMask = "0077";
+        StateDirectory = "restic";
+        StateDirectoryMode = "0700";
+      };
+      script = ''
+        if [ ! -s /var/lib/restic/qa-password ]; then
+          ${pkgs.coreutils}/bin/head -c 32 /dev/urandom | ${pkgs.coreutils}/bin/base64 -w0 > /var/lib/restic/qa-password
+        fi
+      '';
+    };
+
+    # Datos de prueba del restore y ruta QA del wipe dirigido.
     systemd.tmpfiles.rules = [
-      "d /var/lib/restic 0700 root root -"
-      "f /var/lib/restic/qa-password 0600 root root - REDACTED_QA_RESTIC_PASSWORD"
       "d /var/lib/backup-test 0755 root root -"
       "f /var/lib/backup-test/known.txt 0644 root root - contenido-de-prueba-qa"
       # Ruta QA del wipe dirigido: se borra en stage-1 en cada arranque.
@@ -109,7 +127,7 @@ in {
     # defecto; este host lo abre a la LAN (abajo).
     my.headscale.enable = true;
 
-    # QA LAN (#29b): extender la malla al segmento 192.168.122.0/24 de la VM.
+    # QA LAN (#29b): extender la malla al segmento de la VM (192.0.2.0/24 en los ejemplos).
     # Headscale escucha en todas las interfaces y se anuncia con la IP de la
     # LAN de enerbyvm; el firewall abre SOLO el puerto de control TCP 8081.
     my.headscale.address = "0.0.0.0";
@@ -119,6 +137,7 @@ in {
     # activación (persistida en /var/lib/headscale/tls). Hay que confiar en esa
     # CA en cada cliente (ver runbook mesh); es una CA de QA, no pública.
     my.headscale.tls.enable = true;
+    # IP de ejemplo (RFC 5737); sustituir por la IP real del host.
     my.headscale.serverUrl = "https://192.0.2.10:8081";
 
     # Política ACL de mínimo privilegio (#29e), validada con
@@ -162,7 +181,7 @@ in {
     enerbyvm = {
       imports = enerbyvmModules;
       deployment = {
-        targetHost = "192.0.2.10";
+        targetHost = "192.0.2.10"; # IP de ejemplo; cambiar por la del host
         targetUser = "enerby";
         buildOnTarget = false;
         tags = [ "vm" "qa" ];
