@@ -116,8 +116,8 @@ El perfil tampoco fija la identidad ni el disco de arranque del host:
 | `checks` | Build de cada host y tests de VM. |
 | `packages`, `devShells`, `formatter` | Previstas; aún no definidas. |
 
-Hoy el flake solo instancia `enerbyvm`. Las demás salidas existen como módulos
-reutilizables.
+Hoy el flake instancia `enerbyvm` y `enerbyservice` (solo build). Las demás
+salidas existen como módulos reutilizables.
 
 ## Propiedades que se buscan
 

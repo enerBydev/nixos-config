@@ -8,9 +8,9 @@ owner: enerby
 # Hosts
 
 Un host es una máquina concreta con su configuración NixOS. Cada host tiene su
-hardware versionado y compone los módulos que necesita. Hoy solo `enerbyvm`
-existe en el repositorio; los demás son objetivos de diseño y se irán añadiendo
-por issues.
+hardware versionado y compone los módulos que necesita. Hoy existen `enerbyvm`
+y `enerbyservice` (plantilla, solo build); los demás son objetivos de diseño y se
+irán añadiendo por issues.
 
 ## Vista rápida
 
@@ -19,7 +19,7 @@ por issues.
 | `enerbypc` | Objetivo | PC diaria: gaming y ofimática. | COSMIC | Push local |
 | `enerbydev` | Objetivo | PC diaria + workstation de desarrollo. | COSMIC | Push local |
 | `enerbywork` | Objetivo | Workstation full dev, local o remota. | COSMIC | Push local o LAN |
-| `enerbyservice` | Objetivo | VPS declarativo de servicios. | Sin DE | Pull desde git |
+| `enerbyservice` | En el repo | VPS declarativo de servicios. | Sin DE | Pull desde git |
 | `enerbyvm` | En el repo | Entorno de pruebas en VM. | COSMIC | Manual |
 
 "Push" significa que un controlador despliega por SSH; "pull", que el propio host
@@ -42,6 +42,17 @@ espera a `multi-user.target`, comprueba el usuario `enerby`, que zsh responde y
 que systemd llega a estado estable. Todo cambio debería pasar por aquí antes de
 tocar otros hosts.
 
+## enerbyservice (hoy)
+
+VPS de servicios, sin escritorio. Compone el perfil `server` y una plantilla de
+hardware (`_hardware-configuration.nix`) con root ext4 en `/dev/sda1`, swapfile
+y el perfil `qemu-guest`. Es **solo build**: no se despliega. La plantilla debe
+sustituirse por la salida real de `nixos-facter`/`disko` durante la instalación;
+los nombres de disco y el swap son supuestos. El arranque queda en
+`my.boot.grubDevice = "nodev"` porque el VPS arranca en UEFI: así un despliegue
+accidental nunca escribe GRUB en el MBR. `nix flake check` lo evalúa, pero no hay
+test de VM para este host.
+
 ## Hosts objetivo
 
 - **enerbypc.** Máquina de uso diario para gaming y ofimática. Es el host donde
@@ -50,8 +61,6 @@ tocar otros hosts.
   builders y entornos de proyecto.
 - **enerbywork.** Workstation de desarrollo completa, local o remota; acceso
   headless por SSH o malla cuando no está delante.
-- **enerbyservice.** VPS de servicios. Configuración mínima, firewall activo,
-  sin escritorio y despliegue pull.
 
 ## Políticas comunes
 
@@ -97,5 +106,6 @@ construye. Los checks por host se generan automáticamente.
 
 ## Estado actual
 
-Pre-alpha: solo `enerbyvm` está definido. La tabla de hosts objetivo describe el
-diseño, no máquinas ya gestionadas por este repositorio.
+Pre-alpha: `enerbyvm` está definido y `enerbyservice` existe solo como build con
+hardware de plantilla. La tabla de hosts objetivo describe el diseño, no máquinas
+ya gestionadas por este repositorio.
