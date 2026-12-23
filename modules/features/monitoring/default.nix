@@ -234,12 +234,17 @@
 
                   # Unidades systemd en failed. El colector systemd de node
                   # exporter expone node_systemd_unit_state con los labels
-                  # name (unidad), state y type. La regla genérica cubre
-                  # cualquier unidad; GrafanaBackupFailed concreta el fallo del
-                  # backup diario con un mensaje accionable (ambas disparan
-                  # para grafana-backup.service: la específica no la excluye).
+                  # name (unidad), state y type. La regla genérica filtra el
+                  # ruido de arranque: solo service|timer|socket|mount (deja
+                  # fuera targets, slices y scopes) y descarta user@* (gestor
+                  # de usuario), session-*/ *.scope (unidades transitorias de
+                  # sesión) y systemd-fsck@* (fsck de arranque), que fallan por
+                  # el propio arranque de la VM y no por un servicio roto.
+                  # GrafanaBackupFailed concreta el fallo del backup diario con
+                  # un mensaje accionable (ambas disparan para
+                  # grafana-backup.service: la específica no la excluye).
                   - alert: SystemdUnitFailed
-                    expr: node_systemd_unit_state{state="failed"} == 1
+                    expr: node_systemd_unit_state{state="failed",type=~"service|timer|socket|mount",name!~"user@.*|session-.*|systemd-fsck@.*|.*\\.scope"} == 1
                     for: 5m
                     labels:
                       severity: warning

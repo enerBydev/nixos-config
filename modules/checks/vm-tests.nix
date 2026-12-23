@@ -101,11 +101,13 @@
           memorySize = 2048;
         };
 
-        # QA: el host no trae sqlite3 ni restic en PATH; los añadimos solo al
-        # nodo de test para verificar el snapshot de Grafana y el restore restic.
+        # QA: el host no trae sqlite3, restic ni curl en PATH; los añadimos
+        # solo al nodo de test para verificar el snapshot de Grafana, el
+        # restore restic y las métricas que expone el stack por HTTP.
         environment.systemPackages = [
           pkgs.sqlite
           pkgs.restic
+          pkgs.curl
         ];
 
         # Camino completo de alerta (#27h). Las reglas reales usan for: 5m,
@@ -151,6 +153,17 @@
             "atticd",
         ]:
             machine.wait_for_unit(f"{unit}.service")
+
+        # Colector systemd (#27n): node exporter debe exponer
+        # node_systemd_unit_state, métrica de la que dependen
+        # SystemdUnitFailed y GrafanaBackupFailed. Puerto 9100 (default del
+        # exporter; listenAddress 127.0.0.1), verificado en el eval.
+        # Sin grep -q: el driver ejecuta con `set -euo pipefail` y -q cierra el
+        # pipe al primer match, así que curl saldría con 23 (SIGPIPE) aunque la
+        # métrica exista.
+        machine.succeed(
+            "curl -s http://127.0.0.1:9100/metrics | grep '^node_systemd_unit_state' >/dev/null"
+        )
 
         # SSH (#30h): /etc/ssh no está persistido (el sshd_config generado
         # por NixOS debe verse) y las claves de host viven en /persist con
