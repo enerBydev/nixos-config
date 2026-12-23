@@ -62,12 +62,9 @@
     my.impermanence.enable = true;
 
     # Estado de la malla: base de datos y claves de Headscale, más la
-    # identidad del cliente Tailscale. Sin esto se pierden nodos y claves en
-    # cada arranque.
-    environment.persistence."/persist".directories = [
-      "/var/lib/headscale"
-      "/var/lib/tailscale"
-    ];
+    # identidad del cliente Tailscale. Lo persiste el módulo de impermanencia
+    # (con el dueño de cada servicio) cuando headscale/tailscale están activos:
+    # declararlo aquí otra vez sería un dirPath duplicado.
 
     # Contraseña QA (documentada en el runbook) y datos de prueba del restore.
     systemd.tmpfiles.rules = [
