@@ -31,6 +31,7 @@ antes el host y el dispositivo.
 | [Key custody](key-custody.md) | Custodiar, respaldar, restaurar y revocar claves age. | [Previsto, no probado] |
 | [Backup](backup.md) | Backup restic, retención, restore verificado e impermanencia. | QA en enerbyvm [Hoy]; offsite previsto |
 | [Kernel](kernel.md) | Elegir kernel por host y añadir módulos out-of-tree de la misma instancia. | enerbyvm con defaults [Hoy] |
+| [Hibernación](hibernation.md) | Verificar swap/resume y probar el round-trip (hibernar y despertar) a mano. | Preflight en enerbyvm [Hoy]; round-trip [Previsto, requiere consola] |
 | [Binary cache](binary-cache.md) | Desplegar Attic, generar claves y tokens, retención y GC. | [Previsto, no desplegado] |
 | [Remote builders](remote-builders.md) | Despachar builds a otra máquina y compartir caché. | [Previsto, no probado] |
 | [Install host](install-host.md) | Instalar o reinstalar una máquina. | Manual [Hoy]; nixos-anywhere + disko previsto |
