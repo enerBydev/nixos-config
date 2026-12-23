@@ -101,6 +101,30 @@
           memorySize = 2048;
         };
 
+        # Preflight de hibernación (#14): swap en un disco vacío de 2304 MiB
+        # (cubre los 2048 MiB de RAM del nodo). boot.nix deriva
+        # boot.resumeDevice de swapDevices[0] y el initrd systemd lo pasa como
+        # resume= en la cmdline del kernel. El disco llega vacío, así que se
+        # formatea como swap antes de que systemd lo active; el round-trip
+        # real (hibernar y despertar) necesita consola y no se prueba aquí.
+        virtualisation.emptyDiskImages = [ 2304 ];
+        # qemu-vm.nix fuerza swapDevices = [] en el nodo de test con
+        # mkVMOverride (prioridad 10, más fuerte que mkForce): se repite el
+        # override para declarar el swap.
+        swapDevices = lib.mkVMOverride [ { device = "/dev/vdb"; } ];
+        systemd.services.mkswap-vdb = {
+          description = "Inicializa /dev/vdb como swap del preflight de hibernación";
+          after = [ "dev-vdb.device" ];
+          before = [ "dev-vdb.swap" ];
+          wantedBy = [ "dev-vdb.swap" ];
+          script = "${pkgs.util-linux}/bin/mkswap /dev/vdb";
+          unitConfig.DefaultDependencies = false; # evita el ciclo con swap.target
+          serviceConfig = {
+            Type = "oneshot";
+            RemainAfterExit = true;
+          };
+        };
+
         # QA: el host no trae sqlite3, restic ni curl en PATH; los añadimos
         # solo al nodo de test para verificar el snapshot de Grafana, el
         # restore restic y las métricas que expone el stack por HTTP.
@@ -136,6 +160,19 @@
         machine.wait_for_unit("multi-user.target")
         machine.succeed("id enerby")
         machine.succeed("su - enerby -c 'zsh -c exit'")
+
+        # Preflight de hibernación (#14): swap activo en /dev/vdb, resume=
+        # apuntando a él (boot.nix lo deriva de swapDevices[0]) y soporte
+        # "disk" del kernel. El round-trip (hibernar y despertar) necesita
+        # consola/encendido físico: no se ejecuta aquí.
+        machine.succeed("grep -q '^/dev/vdb ' /proc/swaps")
+        machine.succeed("grep -q 'resume=/dev/vdb' /proc/cmdline")
+        machine.succeed("grep -qw disk /sys/power/state")
+        # El swap debe cubrir la RAM o la hibernación fallaría por falta de
+        # espacio: SwapTotal >= MemTotal (ambos en KiB en /proc/meminfo).
+        machine.succeed(
+            "awk '/MemTotal/ {ram=$2} /SwapTotal/ {exit !($2 >= ram)}' /proc/meminfo"
+        )
 
         # Stack de observabilidad (#27): todas las unidades deben arrancar.
         # Nombres reales verificados con nix eval sobre enerbyvm:
