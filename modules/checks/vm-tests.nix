@@ -129,6 +129,7 @@
         # Nombres reales verificados con nix eval sobre enerbyvm:
         # prometheus-node-exporter y ntfy-sh no se llaman como el servicio.
         for unit in [
+            "sshd",
             "prometheus",
             "grafana",
             "loki",
@@ -140,6 +141,33 @@
             "atticd",
         ]:
             machine.wait_for_unit(f"{unit}.service")
+
+        # SSH (#30h): /etc/ssh no está persistido (el sshd_config generado
+        # por NixOS debe verse) y las claves de host viven en /persist con
+        # permisos estrictos. sshd ya está activo (arriba): el oneshot
+        # ssh-host-keys corrió antes.
+        machine.succeed("! mountpoint -q /etc/ssh")
+        machine.succeed("test -e /etc/ssh/sshd_config")
+        machine.succeed("stat -c '%U:%G %a' /persist/etc/ssh | grep -qx 'root:root 700'")
+        for key in ("ssh_host_ed25519_key", "ssh_host_rsa_key"):
+            machine.succeed(
+                f"stat -c '%U:%G %a' /persist/etc/ssh/{key} | grep -qx 'root:root 600'"
+            )
+
+        # Regresión #30h: environment.persistence no repara un directorio
+        # preexistente con otro dueño. Se simula /persist/var/lib/grafana
+        # root:root y se comprueba que la regla de tmpfiles lo repara.
+        machine.succeed("systemctl stop grafana")
+        machine.succeed("chown root:root /persist/var/lib/grafana")
+        machine.succeed("systemd-tmpfiles --create --prefix /var/lib/grafana")
+        machine.succeed("stat -c '%U:%G %a' /var/lib/grafana | grep -qx 'grafana:grafana 755'")
+        machine.succeed("systemctl start grafana")
+        machine.wait_for_unit("grafana.service")
+        machine.succeed("stat -c '%U:%G %a' /var/lib/loki | grep -qx 'loki:loki 755'")
+        # Prometheus: lo repara su StateDirectory (0700), no tmpfiles.
+        machine.succeed(
+            "stat -c '%U:%G %a' /var/lib/prometheus2 | grep -qx 'prometheus:prometheus 700'"
+        )
 
         # Attic (#49): el servidor escucha y atticadm firma un token JWT con
         # el secreto HS256 del EnvironmentFile.
@@ -274,7 +302,7 @@
         # failed; el backup bueno ya se verificó arriba. Limpiamos ese estado
         # conocido para que is-system-running no reporte degraded por él.
         machine.succeed("systemctl reset-failed grafana-backup.service || true")
-        machine.succeed("systemctl is-system-running --wait")
+        machine.succeed("test \"$(systemctl is-system-running --wait)\" = running")
       '';
     };
   };
