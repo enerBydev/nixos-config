@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.7.0](https://github.com/enerBydev/nixos-config/compare/v0.6.0...v0.7.0) (2026-12-23)
+
+
+### Features
+
+* **dns:** declarar enerby.dev con octoDNS y script de sync ([a2277a1](https://github.com/enerBydev/nixos-config/commit/a2277a1cf370800220f0d0b7e57d8e153de389bc))
+* **hosts:** parametrizar IP de LAN y UUIDs por entorno para despliegue impuro ([388e941](https://github.com/enerBydev/nixos-config/commit/388e941a0887e6c9618af6fa55fe6b3d85d796ec))
+
+
+### Bug Fixes
+
+* **home:** backup existing files instead of clobbering on HM activation ([55cb840](https://github.com/enerBydev/nixos-config/commit/55cb8408c18c0458818a9508e0244cb3c7809c35))
+* **home:** use enerBydev numeric noreply email ([47e45b7](https://github.com/enerBydev/nixos-config/commit/47e45b73b6eb0ade9f524280da21d0fb15de3bd3))
+
 ## [0.6.0](https://github.com/enerBydev/nixos-config/compare/v0.5.0...v0.6.0) (2026-12-23)
 
 
