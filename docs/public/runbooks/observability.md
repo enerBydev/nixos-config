@@ -1,6 +1,6 @@
 ---
 status: draft
-version: 0.4.2
+version: 0.4.3
 updated: 2026-12-22
 owner: enerby
 ---
@@ -130,6 +130,8 @@ Reglas de Prometheus (grupos `basic` e `infrastructure`):
 | `PrometheusSelfMissing` | `absent(up{job="prometheus"})` | 5m | critical |
 | `FilesystemAlmostFull` | `min by (instance, device) (avail / size) < 0.10` (una alerta por dispositivo; sin pseudo-fs ni solo lectura) | 15m | warning |
 | `BlackboxProbeFailed` | `probe_success{job=~"blackbox.*"} == 0` | 5m | critical |
+| `SystemdUnitFailed` | `node_systemd_unit_state{state="failed"} == 1` | 5m | warning |
+| `GrafanaBackupFailed` | `node_systemd_unit_state{name="grafana-backup.service",state="failed"} == 1` | 5m | warning |
 
 El job de node exporter es `prometheus.scrape.node`: Alloy usa por defecto el
 nombre completo del componente, no un `job_name` elegido a mano. Los jobs
@@ -137,10 +139,13 @@ nombre completo del componente, no un `job_name` elegido a mano. Los jobs
 porque si dependieran del remote write de Alloy no habría serie `up` cuando
 Alloy se cae.
 
-`GrafanaBackupFailed` no existe: node exporter no habilita el colector
-`systemd`, así que no hay `node_systemd_unit_state` que consultar. El backup de
-Grafana se verifica en el VM test (`vm-enerbyvm`) y a mano con
-`systemctl status grafana-backup`.
+Las alertas de unidades se apoyan en el colector `systemd` de node exporter
+(`enabledCollectors = [ "systemd" ]`), que expone
+`node_systemd_unit_state{name,state,type}`. `SystemdUnitFailed` avisa de
+cualquier unidad en `failed`; `GrafanaBackupFailed` concreta el backup diario de
+Grafana. Para `grafana-backup.service` disparan las dos (la genérica no la
+excluye), con mensajes distintos. El backup también se verifica en el VM test
+(`vm-enerbyvm`) y a mano con `systemctl status grafana-backup`.
 
 - Alertmanager (9093) envía el webhook al puente alertmanager-ntfy
   (`http://127.0.0.1:8000/hook`), que publica en ntfy
@@ -368,7 +373,8 @@ Timer local (sin servidor externo): `grafana-backup.timer` corre a diario
 `/var/backup/grafana/grafana-YYYY-MM-DD.db` (0600, solo root) con retención
 de 7 días: se borran los snapshots con más de 7 días. El directorio lo crea
 `systemd.tmpfiles`. Si la base no existe, el servicio falla de forma visible
-en `systemctl status` en lugar de saltarse en silencio.
+en `systemctl status` en lugar de saltarse en silencio, y dispara la alerta
+`GrafanaBackupFailed` a los 5 minutos.
 
 ```bash
 systemctl list-timers grafana-backup.timer
