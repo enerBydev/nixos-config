@@ -3,17 +3,24 @@
     let
       cfg = config.my.impermanence;
 
-      # Rutas que nunca se borran: la raíz, el estado persistente, el store,
-      # los directorios de usuarios, la configuración generada, los montajes
-      # virtuales y el estado base del sistema.
+      # Rutas que nunca se borran. La distinción es deliberada y la repite
+      # el mensaje de la aserción:
+      #
+      # - exactOnly: solo se rechaza la ruta exacta. /var y /var/lib deben
+      #   poder contener datos efímeros legítimos, como
+      #   /var/lib/ephemeral-test, que es justo lo que el wipe borra.
+      # - withChildren: se rechaza la ruta y todo su árbol. /tmp, /var/log y
+      #   /var/tmp guardan estado que el sistema espera conservar (/var/log
+      #   además se persiste en /persist); el resto son rutas críticas.
       protectedExactly = [
         "/"
-        "/tmp"
         "/var"
         "/var/lib"
-        "/var/log"
       ];
       protectedWithChildren = [
+        "/tmp"
+        "/var/log"
+        "/var/tmp"
         "/persist"
         "/nix"
         "/home"
@@ -30,22 +37,6 @@
         "/lib"
         "/lib64"
         "/sysroot"
-      ];
-
-      # Subconjunto que el script del servicio vuelve a comprobar en stage-1
-      # después de resolver la ruta con realpath: un symlink intermedio (por
-      # ejemplo /var/lib/enlace -> /persist) no puede colar una ruta crítica.
-      protectedInInitrd = [
-        "/persist"
-        "/nix"
-        "/home"
-        "/root"
-        "/etc"
-        "/boot"
-        "/dev"
-        "/proc"
-        "/sys"
-        "/run"
       ];
 
       segments = path: lib.splitString "/" path;
@@ -93,10 +84,12 @@
               assertion = lib.all isSafeWipePath cfg.wipe.paths;
               message = ''
                 my.impermanence.wipe.paths debe contener rutas absolutas y
-                canónicas fuera de las rutas críticas (/, /persist, /nix,
-                /home, /root, /etc, /boot, /dev, /proc, /sys, /run, /usr,
-                /bin, /sbin, /lib, /lib64, /sysroot, /var, /var/lib,
-                /var/log, /tmp) y de cualquier subruta suya.
+                canónicas. Se rechazan exactamente /, /var y /var/lib (para
+                que siga siendo válido un efímero como
+                /var/lib/ephemeral-test) y cualquier subruta de /tmp,
+                /var/log, /var/tmp, /persist, /nix, /home, /root, /etc,
+                /boot, /dev, /proc, /sys, /run, /usr, /bin, /sbin, /lib,
+                /lib64 y /sysroot.
               '';
             }
           ];
@@ -169,6 +162,7 @@
           boot.initrd.systemd.extraBin = lib.mkIf cfg.wipe.enable {
             rm = "${pkgs.coreutils}/bin/rm";
             realpath = "${pkgs.coreutils}/bin/realpath";
+            findmnt = "${pkgs.util-linux}/bin/findmnt";
           };
 
           boot.initrd.systemd.services.impermanence-wipe = lib.mkIf cfg.wipe.enable {
@@ -181,29 +175,68 @@
             script = ''
               set -eu
 
+              reject() {
+                echo "impermanence-wipe: rechazado '$1': $2" >&2
+                exit 1
+              }
+
               wipe() {
                 path=$1
                 if ! target=$(realpath -m -- "/sysroot$path"); then
                   echo "impermanence-wipe: no se pudo resolver '$path'" >&2
                   exit 1
                 fi
+
                 case "$target" in
                   /sysroot/*) ;;
-                  *)
-                    echo "impermanence-wipe: rechazado '$path': resuelve fuera de /sysroot ('$target')" >&2
-                    exit 1
-                    ;;
+                  *) reject "$path" "resuelve fuera de /sysroot ('$target')" ;;
                 esac
-                for protected in ${lib.concatMapStringsSep " " (p: lib.removePrefix "/" p) protectedInInitrd}; do
+
+                if [ "$target" = /sysroot ]; then
+                  reject "$path" "es la raíz del sistema ('$target')"
+                fi
+
+                # Solo exactas: /var y /var/lib pueden contener efímeros
+                # legítimos (p. ej. /var/lib/ephemeral-test).
+                for protected in ${lib.escapeShellArgs (map (p: "/sysroot" + p) (lib.remove "/" protectedExactly))}; do
+                  if [ "$target" = "$protected" ]; then
+                    reject "$path" "es la ruta protegida ''${protected#/sysroot} ('$target')"
+                  fi
+                done
+
+                # Con todo el árbol: ningún descendiente es desechable.
+                for protected in ${lib.escapeShellArgs (map (p: "/sysroot" + p) protectedWithChildren)}; do
                   case "$target" in
-                    "/sysroot/$protected" | "/sysroot/$protected"/*)
-                      echo "impermanence-wipe: rechazado '$path': resuelve bajo la ruta protegida '/$protected' ('$target')" >&2
-                      exit 1
+                    "$protected" | "$protected"/*)
+                      reject "$path" "resuelve bajo la ruta protegida ''${protected#/sysroot} ('$target')"
                       ;;
                   esac
                 done
-                # Se borra la ruta ya resuelta: lo validado es exactamente lo
-                # que se borra.
+
+                # Si la ruta o el ancestro existente más cercano cuelga de un
+                # montaje distinto del root de /sysroot, el borrado
+                # atravesaría un sistema de archivos ajeno (p. ej. /persist
+                # bindeado en stage-2 o un tmpfs).
+                probe=$target
+                while [ "$probe" != /sysroot ] && [ ! -e "$probe" ]; do
+                  probe=''${probe%/*}
+                  [ -n "$probe" ] || probe=/
+                done
+                if ! containing=$(findmnt --noheadings --output TARGET --target "$probe"); then
+                  echo "impermanence-wipe: no se pudo comprobar el montaje de '$probe'" >&2
+                  exit 1
+                fi
+                case "$containing" in
+                  /sysroot) ;;
+                  *) reject "$path" "'$target' está bajo el montaje '$containing'" ;;
+                esac
+
+                # Riesgo residual TOCTOU: realpath, findmnt y rm son pasos
+                # separados; un actor concurrente podría cambiar symlinks o
+                # montajes entre ellos. En stage-1 no corre ningún proceso no
+                # confiable y /persist todavía no está montado, así que se
+                # acepta el riesgo: rm(1) no permite validar y borrar de forma
+                # atómica.
                 rm -rf -- "$target"
               }
 

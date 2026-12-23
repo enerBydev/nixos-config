@@ -10,11 +10,12 @@
         my.impermanence.wipe = {
           enable = true;
           # El orden importa: ephemeral-test se borra antes de que
-          # wipe-link/foo aborte el script; after-link solo sobrevive si el
-          # script se detuvo en la ruta rechazada.
+          # wipe-link/foo aborte en el segundo arranque y mnt-test/foo en el
+          # tercero; after-link solo sobrevive si el script se detuvo antes.
           paths = [
             "/var/lib/ephemeral-test"
             "/var/lib/wipe-link/foo"
+            "/var/lib/mnt-test/foo"
             "/var/lib/after-link"
           ];
         };
@@ -27,6 +28,24 @@
         environment.persistence."/persist" = lib.mkForce {
           hideMounts = true;
           directories = [ "/var/lib/persist-test" ];
+        };
+
+        # Monta un tmpfs en /var/lib/mnt-test durante el initrd, antes del
+        # wipe, para probar la comprobación de mountpoints. Solo lo hace si
+        # el directorio ya existe: lo crea stage-2 en un arranque anterior.
+        boot.initrd.systemd.services.mount-probe = {
+          requires = [ "sysroot.mount" ];
+          after = [ "sysroot.mount" ];
+          before = [ "impermanence-wipe.service" ];
+          wantedBy = [ "initrd.target" ];
+          unitConfig.DefaultDependencies = false;
+          serviceConfig.Type = "oneshot";
+          script = ''
+            if [ -d /sysroot/var/lib/mnt-test ]; then
+              mount -t tmpfs tmpfs /sysroot/var/lib/mnt-test
+              : > /sysroot/var/lib/mnt-test/keep
+            fi
+          '';
         };
 
         # Prueba de stage-1: una unidad del initrd que requiere el wipe deja
@@ -76,6 +95,8 @@
         machine.succeed("touch /var/lib/control-test/marker")
         machine.succeed("touch /var/lib/persist-test/marker")
         machine.succeed("test -e /persist/var/lib/persist-test/marker")
+        # Directorio del montaje de prueba para el siguiente initrd.
+        machine.succeed("mkdir -p /var/lib/mnt-test")
 
         # La marca la escribió el initrd después del wipe: el servicio corrió
         # en stage-1, no en stage-2.
@@ -110,9 +131,28 @@
         machine.succeed("test -e /persist/foo/marker")
         machine.succeed("test -e /var/lib/after-link/marker")
 
+        # El rechazo queda en el journal, no solo en la salida del servicio.
+        machine.succeed("journalctl -b | grep -F \"resuelve fuera de /sysroot\"")
+
         # stage-2 marcó este arranque después del wipe: si el wipe hubiera
         # corrido después de esa unidad, la marca no existiría o sería de un
         # arranque anterior.
+        machine.succeed("grep -qx \"$(cat /proc/sys/kernel/random/boot_id)\" /var/lib/ephemeral-test/stage2-marker")
+
+        # Tercer arranque: sin el symlink, el wipe llega a /var/lib/mnt-test/foo.
+        # El initrd monta ahí un tmpfs antes del wipe, así que la ruta debe
+        # rechazarse por montaje y el centinela 'keep' sobrevivir.
+        machine.succeed("rm /var/lib/wipe-link")
+        machine.shutdown()
+        machine.start()
+        machine.wait_for_unit("multi-user.target")
+
+        machine.succeed("journalctl -b | grep -F \"bajo el montaje\"")
+        machine.succeed("mountpoint -q /var/lib/mnt-test")
+        machine.succeed("test -e /var/lib/mnt-test/keep")
+        machine.succeed("test -e /var/lib/after-link/marker")
+        machine.succeed("test -e /persist/foo/marker")
+        machine.succeed("test ! -e /var/lib/ephemeral-test/marker")
         machine.succeed("grep -qx \"$(cat /proc/sys/kernel/random/boot_id)\" /var/lib/ephemeral-test/stage2-marker")
       '';
     };
@@ -165,7 +205,13 @@
           testRejectsProcSubpath = { expr = accepted "/proc/1"; expected = false; };
           testRejectsSysSubpath = { expr = accepted "/sys/class"; expected = false; };
           testRejectsRunSubpath = { expr = accepted "/run/secrets"; expected = false; };
+          testRejectsTmpSubpath = { expr = accepted "/tmp/foo"; expected = false; };
+          testRejectsVarLogSubpath = { expr = accepted "/var/log/journal/x"; expected = false; };
+          testRejectsVarTmpSubpath = { expr = accepted "/var/tmp/x"; expected = false; };
+          testRejectsVarExact = { expr = accepted "/var"; expected = false; };
+          testRejectsVarLibExact = { expr = accepted "/var/lib"; expected = false; };
           testAcceptsEphemeral = { expr = accepted "/var/lib/ephemeral"; expected = true; };
+          testAcceptsEphemeralTest = { expr = accepted "/var/lib/ephemeral-test"; expected = true; };
         };
       in
       if failures == [ ] then
