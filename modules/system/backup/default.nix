@@ -20,6 +20,22 @@
         default = [ ];
         description = "Rutas que respalda el job diario.";
       };
+
+      offsite = {
+        enable = lib.mkEnableOption "copia offsite con restic";
+
+        repository = lib.mkOption {
+          type = lib.types.str;
+          default = "";
+          description = "Repositorio restic externo (sftp:, s3:, etc.).";
+        };
+
+        passwordFile = lib.mkOption {
+          type = lib.types.str;
+          default = "/var/lib/restic/offsite-password";
+          description = "Archivo con la contraseña del repositorio offsite.";
+        };
+      };
     };
 
     config = lib.mkIf config.my.backup.restic.enable {
@@ -37,6 +53,28 @@
           Persistent = true;
         };
       };
+
+      services.restic.backups.offsite = lib.mkIf config.my.backup.restic.offsite.enable {
+        inherit (config.my.backup.restic) paths;
+        repository = config.my.backup.restic.offsite.repository;
+        passwordFile = config.my.backup.restic.offsite.passwordFile;
+        initialize = true;
+        pruneOpts = [
+          "--keep-daily 7"
+          "--keep-weekly 4"
+        ];
+        timerConfig = {
+          OnCalendar = "daily";
+          Persistent = true;
+        };
+      };
+
+      assertions = [
+        {
+          assertion = !config.my.backup.restic.offsite.enable || config.my.backup.restic.offsite.repository != "";
+          message = "my.backup.restic.offsite.repository debe definirse si offsite está habilitado";
+        }
+      ];
     };
   };
 }
