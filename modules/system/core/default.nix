@@ -5,6 +5,7 @@
       boot
       locale
       nix
+      nixpkgs
     ];
   };
 }
