@@ -103,13 +103,16 @@
           environment.persistence."/persist" = {
             hideMounts = true;
 
+            # /etc/ssh NO se persiste: NixOS genera ahí sshd_config y el
+            # resto de la configuración en cada activación, y un bind mount
+            # sobre /etc/ssh los oculta (sshd.service falla). Las claves de
+            # host viven en /persist/etc/ssh y las gestiona ssh-host-keys
+            # (modules/system/network).
             directories =
               [
                 "/var/log"
                 "/var/lib/nixos"
                 "/var/lib/systemd/coredump"
-                # Claves de host de SSH.
-                "/etc/ssh"
                 # Token de la caché Attic (cliente).
                 "/var/lib/attic"
               ]
@@ -190,6 +193,23 @@
               ];
             };
           };
+
+          # environment.persistence solo fija dueño y modo al CREAR el
+          # directorio. Si /persist/var/lib/<servicio> ya existía con otro
+          # dueño (p. ej. root:root de una instalación anterior), el bind
+          # mount hereda ese dueño y el servicio no puede escribir. Las
+          # reglas de tmpfiles corren después de los montajes y reparan el
+          # directorio en cada arranque.
+          systemd.tmpfiles.rules =
+            lib.optionals config.services.grafana.enable [
+              "d /var/lib/grafana 0755 grafana grafana -"
+            ]
+            ++ lib.optionals config.services.loki.enable [
+              "d /var/lib/loki 0755 loki loki -"
+            ];
+          # Prometheus no necesita regla: su unidad declara
+          # StateDirectory=prometheus2 con StateDirectoryMode=0700 y systemd
+          # repara dueño y modo antes de arrancarlo.
 
           # Wipe dirigido del root efímero, no un rollback btrfs: borra solo
           # las rutas declaradas y deja intacto el resto del disco. Corre en
