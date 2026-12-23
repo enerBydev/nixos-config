@@ -1,5 +1,46 @@
 # Changelog
 
+## [0.2.0](https://github.com/enerBydev/nixos-config/compare/v0.1.0...v0.2.0) (2026-12-23)
+
+
+### Features
+
+* **atticd:** desplegar el servidor Attic en enerbyvm ([50fe22d](https://github.com/enerBydev/nixos-config/commit/50fe22de2f9fe46b79ca43c107b098074294ed89))
+* **attic:** habilitar el cliente con la clave pública de la caché enerby ([b1681ec](https://github.com/enerBydev/nixos-config/commit/b1681ec9d4b82c073b8da412a7d95b58dfca3bc9))
+* **ci:** verificar la política de pins de flake.lock ([3f08edc](https://github.com/enerBydev/nixos-config/commit/3f08edcab9ec4c9f8be0bcf0abc042221dcf37d1))
+* **headscale:** añadir política ACL de mínimo privilegio ([543aad8](https://github.com/enerBydev/nixos-config/commit/543aad897d9ee0f1f582a6b843525e43020f7297))
+* **headscale:** extender la malla a la LAN en enerbyvm (QA) ([425934e](https://github.com/enerBydev/nixos-config/commit/425934ec3fd174523611286868d56032be41e84c))
+* **headscale:** habilitar malla zero-trust en enerbyvm ([f0c1231](https://github.com/enerBydev/nixos-config/commit/f0c12315d63c0207513313af130fd7a1479cd94a))
+* **headscale:** servir TLS autofirmado en enerbyvm (QA) ([9b53abf](https://github.com/enerBydev/nixos-config/commit/9b53abf9f7c57e0e528e673c7443d43bda8baea8))
+* **kernel:** añadir módulo kernel y runbook de una sola instancia ([055937e](https://github.com/enerBydev/nixos-config/commit/055937e410b61b409697165b101e5d9964b6aec5))
+* **monitoring:** añadir SLO de disponibilidad y burn rate de sondas ([eb7a29e](https://github.com/enerBydev/nixos-config/commit/eb7a29ed8315e7ae1131b97f33ba2a9730d1fa46))
+* **monitoring:** exigir token en ntfy y acotar su retención ([76ec3e9](https://github.com/enerBydev/nixos-config/commit/76ec3e9b5d1a0ae7580497f11cedc7027c089748))
+* **monitoring:** sondear endpoints HTTP con blackbox exporter ([582d9ea](https://github.com/enerBydev/nixos-config/commit/582d9ea6de6e93272320b1417fcc3d500548fd95))
+
+
+### Bug Fixes
+
+* **headscale:** confiar en la CA local desde tailscaled (QA) ([3fbdce9](https://github.com/enerBydev/nixos-config/commit/3fbdce9240ad156d08167c3665616ae522308624))
+* **headscale:** corregir tests de política y runbook de recarga ([b46f73f](https://github.com/enerBydev/nixos-config/commit/b46f73f63158b8fbad345be3c572a6cc84fb8781))
+* **impermanence:** no persistir /etc/machine-id ([3cb20a1](https://github.com/enerBydev/nixos-config/commit/3cb20a14e83f1171c9f349caad2584b0e3295275))
+* **monitoring:** comprobar auth anónima de ntfy sobre el topic existente ([57fb796](https://github.com/enerBydev/nixos-config/commit/57fb7964c7ed48d9a3f2c0fbd15afa3be7fc5038))
+* **monitoring:** endurecer el hash efímero del test de ntfy ([0e961f2](https://github.com/enerBydev/nixos-config/commit/0e961f20a46e884683869d3078ca0a066296f631))
+* **monitoring:** exigir suficiencia de datos en el burn rate del SLO ([b886817](https://github.com/enerBydev/nixos-config/commit/b8868173000599e03006fa2b4e36d2e67299d242))
+* **monitoring:** separar módulos blackbox y acotar su alerta ([6f355b4](https://github.com/enerBydev/nixos-config/commit/6f355b43db66adfeca137a36eb0f6d5e89b5da6f))
+* **system:** acotar generaciones de GRUB, journal y trusted-users ([872d117](https://github.com/enerBydev/nixos-config/commit/872d1177e65e4aa72bf13f508a6eed5d9fb4fe11))
+
+
+### Documentation
+
+* **dr:** consolidar disaster recovery y auditar la documentación ([ba6b7cc](https://github.com/enerBydev/nixos-config/commit/ba6b7cc9afbfead3d4e49dc0a60eacfcc71539c7)), closes [#26](https://github.com/enerBydev/nixos-config/issues/26)
+* **runbooks:** aclarar rollback más allá de las 10 entradas de GRUB y retención de journald ([55dfbce](https://github.com/enerBydev/nixos-config/commit/55dfbce91918a291e4d847a32b791d26d47794e0))
+
+
+### Tests
+
+* **monitoring:** probar alerta -&gt; Alertmanager -&gt; ntfy en la VM ([22ffe94](https://github.com/enerBydev/nixos-config/commit/22ffe940d791b1277a362a154b9982b2fc3a1931))
+* **monitoring:** validar el warm-up del SLO con promtool ([77f2539](https://github.com/enerBydev/nixos-config/commit/77f25398577ea0dea10013ac692c9f1c12328292))
+
 ## 0.1.0 (2026-12-22)
 
 
