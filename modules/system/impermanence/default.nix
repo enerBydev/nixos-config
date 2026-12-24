@@ -124,6 +124,17 @@
               "/var/lib/systemd/coredump"
               # Token de la caché Attic (cliente).
               "/var/lib/attic"
+              # /root no persiste. El cliente ssh de root (por ejemplo la
+              # clave que usa restic-backups-offsite.service para el
+              # repositorio offsite en #30) necesita sobrevivir a los
+              # reinicios. Sin claves privadas en el repo: el directorio solo
+              # se persiste y la clave se provisiona fuera del repo.
+              {
+                directory = "/root/.ssh";
+                user = "root";
+                group = "root";
+                mode = "0700";
+              }
             ]
             # Estado de servicios con usuario estático. impermanence crea la
             # carpeta en /persist con el dueño y modo indicados y el bind
