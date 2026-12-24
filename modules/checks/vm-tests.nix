@@ -14,9 +14,10 @@
         # ACME necesita red y el token de Cloudflare; sin sops no hay
         # environmentFile, así que el proxy no se puede evaluar aquí.
         my.proxy.enable = lib.mkForce false;
-        # El contenedor demo (systemd-nspawn) no aporta al smoke test y
-        # añadiría carga: se desactiva solo en el nodo de test.
+        # Los contenedores demo (systemd-nspawn y OCI/podman) no aportan al
+        # smoke test y añadirían carga: se desactivan solo en el nodo de test.
         my.containers.enable = lib.mkForce false;
+        my.containers.oci.enable = lib.mkForce false;
 
         # El marco de test aporta su propio pkgs y prohíbe definir nixpkgs.config.
         # Reutilizamos el pkgs del host (que ya lleva la política de unfree) y

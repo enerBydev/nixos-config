@@ -182,6 +182,9 @@ in
     # (systemd-nspawn) para probar la vía de "servicios del sistema" de
     # OQ-009. Se desactiva en el test de VM para no añadir carga.
     my.containers.enable = true;
+    # QA OQ-009: contenedor OCI (podman) por servicio. También se desactiva
+    # en el test de VM.
+    my.containers.oci.enable = true;
 
     networking.firewall.allowedTCPPorts = [ 8081 ];
 
