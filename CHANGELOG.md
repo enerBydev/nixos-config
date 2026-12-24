@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.1](https://github.com/enerBydev/nixos-config/compare/v0.10.0...v0.10.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **attic:** update enerby cache public key ([5cbffcc](https://github.com/enerBydev/nixos-config/commit/5cbffcc3f51c5b5d34c128adde6cc0970c70334a))
+
 ## [0.10.0](https://github.com/enerBydev/nixos-config/compare/v0.9.0...v0.10.0) (2026-12-24)
 
 
