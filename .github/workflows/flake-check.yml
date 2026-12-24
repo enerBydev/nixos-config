@@ -10,6 +10,10 @@ name: flake-check
 #   - build: construye únicamente el toplevel del sistema enerbyvm.
 #   - vm-test: job aparte, manual, en runner self-hosted con KVM.
 #   - pins: valida flake.lock (política en docs/internal/04-planning/pin-policy.md).
+#   - tofu: valida la configuración generada por terranix con `tofu validate`.
+#     Construye packages.synaptic (JSON de Terraform), lo copia a /tmp/tofu y
+#     ejecuta init -backend=false + validate dentro del devShell (opentofu).
+#     No toca el estado remoto ni credenciales: solo sintaxis y esquema.
 
 on:
   push:
@@ -72,6 +76,27 @@ jobs:
       - name: Build toplevel de enerbyvm
         # max-jobs limitado: menos derivaciones en paralelo = menos pico de disco.
         run: nix build .#nixosConfigurations.enerbyvm.config.system.build.toplevel --max-jobs 2
+
+  tofu:
+    name: tofu validate terranix
+    needs: eval
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@v23
+      - name: Generar JSON de terranix
+        run: nix build .#packages.x86_64-linux.synaptic -o result-terranix
+      - name: Copiar configuración a /tmp/tofu
+        run: |
+          mkdir -p /tmp/tofu
+          cp result-terranix /tmp/tofu/config.tf.json
+      - name: tofu validate
+        # init -backend=false no contacta el backend S3 remoto ni pide
+        # credenciales; validate falla el job si el JSON no es válido.
+        run: nix develop "$GITHUB_WORKSPACE" -c bash -c 'cd /tmp/tofu && tofu init -backend=false && tofu validate'
 
   vm-test:
     name: vm test (manual, KVM)
