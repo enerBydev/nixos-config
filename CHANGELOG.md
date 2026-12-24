@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.9.0](https://github.com/enerBydev/nixos-config/compare/v0.8.0...v0.9.0) (2026-12-24)
+
+
+### Features
+
+* **containers:** add oci-containers demo with podman for enerbyvm ([9999953](https://github.com/enerBydev/nixos-config/commit/9999953be7ae2915cdadb3ca6539969ee1f87032))
+
+
+### Documentation
+
+* **infra:** correct S3 credentials comment in synaptic terranix module ([46ea499](https://github.com/enerBydev/nixos-config/commit/46ea499f5989974a009d274af60f5b42ad6fd987))
+
 ## [0.8.0](https://github.com/enerBydev/nixos-config/compare/v0.7.0...v0.8.0) (2026-12-24)
 
 
