@@ -2,6 +2,21 @@
 
 ## [0.11.0](https://github.com/enerBydev/nixos-config/compare/v0.10.1...v0.11.0) (2026-12-24)
 
+
+### Features
+
+* **backup:** add verified restic offsite repository with env-injected target ([39c9607](https://github.com/enerBydev/nixos-config/commit/39c9607aa6d3e47cfa76371106c04a833cdc5214))
+* **secrets:** scope sops recipients and secret files per host ([081f132](https://github.com/enerBydev/nixos-config/commit/081f1328ee61882cbf6c13a0ab0aaf5c70853fe6))
+* **wrappers:** add native zsh and foot wrappers with smoke tests ([ba2b9ac](https://github.com/enerBydev/nixos-config/commit/ba2b9acd268a9fb653cd2fc07917692cc70199ff))
+
+
+### Bug Fixes
+
+* **audit:** close remaining findings and add audit mapping ([a0ec2e5](https://github.com/enerBydev/nixos-config/commit/a0ec2e5b82359220e3bca9c11f7c5969de943664))
+* **wrappers:** pin HM zsh only when system zsh is the wrapper ([8c718cd](https://github.com/enerBydev/nixos-config/commit/8c718cd00910f96807d4029236b8834553c2fd88))
+
+## [0.11.0](https://github.com/enerBydev/nixos-config/compare/v0.10.1...v0.11.0) (2026-12-24)
+
 ### Features
 
 * **backup:** add verified restic offsite repository with env-injected target ([39c9607](https://github.com/enerBydev/nixos-config/commit/39c9607))
