@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.8.0](https://github.com/enerBydev/nixos-config/compare/v0.7.0...v0.8.0) (2026-12-24)
+
+
+### Features
+
+* **containers:** add declarative nixos container demo for enerbyvm ([66a3e9e](https://github.com/enerBydev/nixos-config/commit/66a3e9ef3983ea5f92f753d366dfb85f27519b83))
+* **enerbyvm:** add disko template for declarative install ([ea6f800](https://github.com/enerBydev/nixos-config/commit/ea6f800d42f844a11a7f9b0c5d9eea4f12ce2619)), closes [#32](https://github.com/enerBydev/nixos-config/issues/32)
+* **nixpkgs:** add nixpkgs-unstable allowlist overlay ([caf21cb](https://github.com/enerBydev/nixos-config/commit/caf21cb220e0b49f6b2ba9b3430e17d4f2b2c785)), closes [#13](https://github.com/enerBydev/nixos-config/issues/13)
+
 ## [0.7.0](https://github.com/enerBydev/nixos-config/compare/v0.6.0...v0.7.0) (2026-12-23)
 
 
