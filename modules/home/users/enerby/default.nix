@@ -1,7 +1,6 @@
 _: {
   flake.homeModules.enerby = { pkgs, config, ... }: {
     home.username = "enerby";
-    home.homeDirectory = "/home/enerby";
     home.stateVersion = "26.11";
 
     # Nombres de directorios XDG explícitos (en inglés) para que coincidan
@@ -25,6 +24,7 @@ _: {
     # Identidad de Git del usuario.
     programs.git = {
       enable = true;
+      lfs.enable = true;
       settings = {
         user = {
           name = "enerBydev";
@@ -50,13 +50,12 @@ _: {
         extended = true;
       };
 
-      historySubstringSearch.enable = true;
+      # Búsqueda en historial: dueño único atuin (NC-15).
 
       setOptions = [
         "AUTOCD"
         "EXTENDED_GLOB"
         "CORRECT"
-        "MENU_COMPLETE"
         "INTERACTIVE_COMMENTS"
         "NO_BEEP"
       ];

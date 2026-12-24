@@ -63,6 +63,7 @@ _: {
             PasswordAuthentication = false;
             KbdInteractiveAuthentication = false;
             PermitRootLogin = "no";
+            MaxAuthTries = 3;
           };
         };
 

@@ -178,7 +178,6 @@
                       description: "Regla de test: Prometheus -> Alertmanager -> alertmanager-ntfy -> ntfy."
           '')
         ];
-
       };
 
       testScript = ''

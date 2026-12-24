@@ -26,5 +26,8 @@ _: {
       # NixOS es dueño de la cuenta y del shell de login. La configuración
       # interactiva de zsh vive en Home Manager (modules/home/users/enerby).
       programs.zsh.enable = true;
+      # NC-04: el completionInit de Home Manager es el único dueño de
+      # compinit; evita el doble compinit de /etc/zshrc.
+      programs.zsh.enableGlobalCompInit = false;
     };
 }

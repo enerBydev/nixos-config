@@ -39,11 +39,22 @@ let
       )
     );
 
+  # Scrub de btrfs atado al hardware real: el VM test importa
+  # self.nixosModules.enerbyvm (sin _hardware-configuration.nix ni este
+  # módulo), así que no activa el scrub sobre su root no-btrfs; el módulo de
+  # NixOS exige al menos un btrfs montado en fileSystems si se habilita.
+  btrfsScrub = { config, lib, ... }: {
+    services.btrfs.autoScrub.enable = lib.mkIf (lib.any (fs: fs.fsType == "btrfs") (
+      lib.attrValues config.fileSystems
+    )) true;
+  };
+
   # Configuración NixOS completa de la VM, compartida entre la definición
   # del flake (nixosConfigurations) y el hive de Colmena.
   enerbyvmModules = [
     ./_hardware-configuration.nix
     self.nixosModules.enerbyvm
+    btrfsScrub
   ];
 in
 {

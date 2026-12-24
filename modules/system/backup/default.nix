@@ -114,7 +114,6 @@ _: {
             RandomizedDelaySec = "10m";
           };
         };
-
       })
       (lib.mkIf config.my.backup.restic.offsite.enable {
         # El ssh del servicio corre como root y /root no persiste (impermanence):

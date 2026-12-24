@@ -8,6 +8,12 @@ _: {
       "root"
       "@wheel"
     ];
+    # Por defecto allowed-users es "*": cualquier usuario local puede usar
+    # el daemon. Se acota a root y wheel igual que trusted-users.
+    nix.settings.allowed-users = [
+      "root"
+      "@wheel"
+    ];
     # Retención acotada del journal: sin esto el journal crece sin límite.
     # extraConfig fue eliminado en 26.11; el equivalente es settings.Journal.
     services.journald.settings.Journal.SystemMaxUse = "500M";
