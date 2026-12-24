@@ -10,6 +10,8 @@ _: {
         sops
         age
         ssh-to-age
+        opentofu
+        terranix
         restic
         attic-client
         prometheus.cli
