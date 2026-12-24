@@ -141,7 +141,7 @@ in
     # La caché "enerby" ya existe: con su clave pública conocida, el
     # módulo atticd activa el cliente (my.cache.attic).
     my.atticd.enable = true;
-    my.atticd.publicKey = "enerby:sgdX+3x5+W+s0Lw+MUziziQAcvBvTl3Of0uvjKzsKhM=";
+    my.atticd.publicKey = "enerby:SAf3eg7DvMFiJECOcLgAWoNw2MDpjYYGn9PCgL5BF6Y=";
     my.cache.attic.enable = lib.mkDefault false;
 
     # QA de la malla zero-trust (#29): Headscale y cliente Tailscale en el
