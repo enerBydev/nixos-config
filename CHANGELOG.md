@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.10.0](https://github.com/enerBydev/nixos-config/compare/v0.9.0...v0.10.0) (2026-12-24)
+
+
+### Features
+
+* **microvm:** add eval-only microvm.nix spike module ([ce885ea](https://github.com/enerBydev/nixos-config/commit/ce885eacd4eb271a0e8a1003f25d723d5bf038b0))
+
+
+### CI
+
+* validate terranix config with tofu in flake-check ([458ef6d](https://github.com/enerBydev/nixos-config/commit/458ef6d975dc1ffc5bb5861ffda7093c580698e5))
+
 ## [0.9.0](https://github.com/enerBydev/nixos-config/compare/v0.8.0...v0.9.0) (2026-12-24)
 
 
