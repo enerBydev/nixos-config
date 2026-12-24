@@ -80,6 +80,8 @@ in
       fonts
       firefox
       packages
+      wrapper-zsh
+      wrapper-foot
       monitoring
       monitoring-backup
       backup

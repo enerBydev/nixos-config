@@ -3,7 +3,6 @@ _: {
     {
       config,
       lib,
-      pkgs,
       ...
     }:
     {
@@ -14,7 +13,9 @@ _: {
           "networkmanager"
           "wheel"
         ];
-        shell = pkgs.zsh;
+        # Login shell = el paquete de zsh del sistema. En hosts con el
+        # módulo wrapper-zsh es el zsh envuelto (flake.wrappers.zsh).
+        shell = config.programs.zsh.package;
         openssh.authorizedKeys.keys = [
           "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKr0/LVBl8x1U9pR8RsPmzVcWaOrJhVJK+noglEyeJuR enerby@enerbyvm"
         ];

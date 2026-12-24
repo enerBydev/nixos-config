@@ -150,6 +150,10 @@
           };
         };
 
+        # QA del wrapper zsh (#18): alias exclusivo de /etc/zshrc para probar
+        # en tiempo de ejecución que skipGlobalRC no carga el rc global.
+        programs.zsh.shellAliases.qa-etc-only = "echo from-etc-zshrc";
+
         # QA: el host no trae sqlite3, restic ni curl en PATH; los añadimos
         # solo al nodo de test para verificar el snapshot de Grafana, el
         # restore restic y las métricas que expone el stack por HTTP.
@@ -184,6 +188,43 @@
         machine.wait_for_unit("multi-user.target")
         machine.succeed("id enerby")
         machine.succeed("su - enerby -c 'zsh -c exit'")
+
+        # Wrapper zsh (#18): login shell envuelto, dotfiles de HM y un solo
+        # compinit con dump en $HOME. Se ejecuta como enerby en un zsh
+        # interactivo (wrapper -> dot-dir -> ~/.zshrc de HM).
+        machine.wait_for_unit("home-manager-enerby.service")
+
+        import shlex
+
+        def as_enerby(cmd):
+            return machine.succeed(
+                "su - enerby -c " + shlex.quote("zsh -ic " + shlex.quote(cmd))
+            )
+
+        zdotdir = as_enerby("print -r -- $ZDOTDIR").strip()
+        assert zdotdir.startswith("/nix/store/") and zdotdir.endswith("/zsh-dot-dir"), f"ZDOTDIR inesperado: {zdotdir}"
+        hist = as_enerby("print -r -- $HISTSIZE:$SAVEHIST:$HISTFILE").strip()
+        assert hist == "100000:100000:/home/enerby/.zsh_history", f"historial inesperado: {hist}"
+        dumpfile = as_enerby("print -r -- ''${_comp_dumpfile}").strip()
+        assert dumpfile == "/home/enerby/.zcompdump", f"_comp_dumpfile inesperado: {dumpfile}"
+        as_enerby("exit")
+        machine.succeed("test -s /home/enerby/.zcompdump")
+        etc_sourced = as_enerby("print -r -- ''${__ETC_ZSHRC_SOURCED:-unset}").strip()
+        assert etc_sourced == "unset", f"/etc/zshrc se cargó: {etc_sourced}"
+        ll = as_enerby("alias ll").strip()
+        assert "eza -l" in ll, f"alias ll de HM ausente: {ll}"
+        qa_alias = as_enerby("alias qa-etc-only 2>/dev/null || echo unset").strip()
+        assert qa_alias == "unset", f"alias de /etc/zshrc presente: {qa_alias}"
+        foot_path = as_enerby("command -v foot").strip()
+        assert foot_path, "foot no está en PATH"
+
+        # F1: el login shell (su - enerby, no interactivo) carga ~/.zprofile de
+        # HM y exporta sus sessionVariables (STARSHIP_CONFIG viene de
+        # hm-session-vars.sh).
+        login_starship = machine.succeed(
+            "su - enerby -c 'print -r -- $STARSHIP_CONFIG'"
+        ).strip()
+        assert login_starship == "/home/enerby/.config/starship.toml", f"STARSHIP_CONFIG no cargado en login: {login_starship}"
 
         # Preflight de hibernación (#14): swap activo en /dev/vdb, resume=
         # apuntando a él (boot.nix lo deriva de swapDevices[0]) y soporte

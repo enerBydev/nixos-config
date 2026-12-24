@@ -78,11 +78,14 @@ _: {
       };
 
       # Completions extra + menú de selección.
+      # El ZDOTDIR del wrapper zsh es read-only (store): el dump de compinit
+      # debe ir a $HOME o compinit no puede escribirlo y re-escanea $fpath en
+      # cada shell interactivo.
       completionInit = ''
         fpath+=("${pkgs.zsh-completions}/share/zsh/site-functions" "${pkgs.nix-zsh-completions}/share/zsh/site-functions" "${pkgs.nix-zsh-completions}/share/zsh/plugins/nix")
         zstyle ':completion:*' menu select
         zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}' 'r:|[._-]=* r:|=*'
-        autoload -U compinit && compinit
+        autoload -U compinit && compinit -d "$HOME/.zcompdump"
       '';
 
       # Abreviaturas inteligentes (listas para agregar las tuyas).
