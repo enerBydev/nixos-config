@@ -22,9 +22,11 @@
   # `region = "auto"` and the `skip_*` flags target a non-AWS S3 API.
   # `use_lockfile = true` enables state locking through S3 conditional writes.
   #
-  # Credentials are never stored here: AWS_ACCESS_KEY_ID and
-  # AWS_SECRET_ACCESS_KEY are injected at deploy time from sops
-  # (see modules/system/secrets), never committed to the repository.
+  # Credentials are never stored here: the S3 backend reads
+  # AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY from the deployment
+  # environment, for example with
+  # `sops exec-env <file> "tofu init"` or exported manually. They are not
+  # yet managed by modules/system/secrets, and never committed to the repo.
   terraform.backend.s3 = {
     bucket = "synaptic-tfstate.invalid";
     key = "enerby.dev/synaptic.tfstate";
