@@ -6,8 +6,15 @@
     modules = [
       ./_hardware-configuration.nix
       self.nixosModules.server
+      inputs.comin.nixosModules.comin
       {
         my.networking.hostName = "enerbyservice";
+        services.comin.enable = true;
+        services.comin.hostname = "enerbyservice";
+        services.comin.repositoryType = "flake";
+        services.comin.repositorySubdir = ".";
+        services.comin.systemAttr = null;
+        services.comin.package = inputs.comin.packages.x86_64-linux.comin;
 
         # Se fija al crear el host y no se cambia a la ligera: condiciona
         # las migraciones de estado de NixOS (ver las release notes antes
