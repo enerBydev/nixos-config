@@ -15,12 +15,14 @@ _: {
       boot.loader.grub.enable = true;
       # TODO(R2): sustituir por UUID/EFI según firmware.
       boot.loader.grub.device = lib.mkIf (config.my.boot.grubDevice != "") config.my.boot.grubDevice;
-      boot.loader.grub.useOSProber = true;
       # Acota las entradas de GRUB para no llenar la partición de /boot.
       boot.loader.grub.configurationLimit = 10;
-      boot.loader.grub.fsIdentifier = "provided"; # TODO(R2): revisar auditoría NC-10.
+      # NC-10: el disco virtio de QEMU no tiene serial (no hay
+      # /dev/disk/by-id para él), así que /dev/vda es la referencia fija de
+      # la definición libvirt. Las entradas de GRUB usan root=fstab: el UUID
+      # se resuelve en userspace, no en el loader.
+      boot.loader.grub.fsIdentifier = "provided";
 
-      powerManagement.enable = true;
       boot.resumeDevice = lib.mkIf (config.swapDevices != [ ]) (builtins.head config.swapDevices).device;
     };
   };

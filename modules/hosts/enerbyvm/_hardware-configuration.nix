@@ -37,19 +37,23 @@ in
     "sr_mod"
     "virtio_blk"
   ];
-  boot.initrd.kernelModules = [ ];
-  boot.kernelModules = [ "kvm-amd" ];
-  boot.extraModulePackages = [ ];
-
   fileSystems."/" = {
     device = "/dev/disk/by-uuid/${rootUuid}";
     fsType = "btrfs";
+    options = [
+      "compress=zstd"
+      "noatime"
+    ];
   };
 
   fileSystems."/home" = {
     device = "/dev/disk/by-uuid/${rootUuid}";
     fsType = "btrfs";
-    options = [ "subvol=home" ];
+    options = [
+      "subvol=home"
+      "compress=zstd"
+      "noatime"
+    ];
     # Impermanence persiste datos de usuario bajo /home: el filesystem
     # efímero que los contiene debe estar disponible antes de los bind mounts.
     neededForBoot = true;
@@ -58,7 +62,11 @@ in
   fileSystems."/nix" = {
     device = "/dev/disk/by-uuid/${rootUuid}";
     fsType = "btrfs";
-    options = [ "subvol=nix" ];
+    options = [
+      "subvol=nix"
+      "compress=zstd"
+      "noatime"
+    ];
   };
 
   # Impermanence monta el estado desde /persist en stage 1 (bind mounts
@@ -67,7 +75,11 @@ in
   fileSystems."/persist" = {
     device = "/dev/disk/by-uuid/${rootUuid}";
     fsType = "btrfs";
-    options = [ "subvol=persist" ];
+    options = [
+      "subvol=persist"
+      "compress=zstd"
+      "noatime"
+    ];
     neededForBoot = true;
   };
 

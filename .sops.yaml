@@ -1,7 +1,17 @@
+# Reglas de cifrado de secretos, una por host.
+#
+# Cada carpeta modules/system/secrets/hosts/<host>/ lleva SOLO dos recipients:
+# la clave pública de ese host (para que descifre lo suyo) y la clave del
+# operador (para administración: editar, rotar y recuperar). Nunca se comparten
+# recipients entre hosts: un fichero cifrado para N recipients lo puede leer
+# CUALQUIERA de ellos, así que mezclar hosts anularía el aislamiento.
+#
+# sops aplica la PRIMERA regla cuyo path_regex casa con la ruta relativa a la
+# raíz del repo: ejecuta sops desde la raíz y con rutas relativas.
 creation_rules:
-  - path_regex: modules/system/secrets/secrets\.yaml$
-    age: age1a7xaws2xm54u5er6vn8nz9q2tkxj7mhzjf4e3cve4mfeuk9z4gtq6pukqg
-  - path_regex: modules/system/secrets/ntfy\.yaml$
-    age: age1a7xaws2xm54u5er6vn8nz9q2tkxj7mhzjf4e3cve4mfeuk9z4gtq6pukqg
-  - path_regex: modules/system/secrets/atticd\.yaml$
-    age: age1a7xaws2xm54u5er6vn8nz9q2tkxj7mhzjf4e3cve4mfeuk9z4gtq6pukqg
+  # enerbyvm: todos sus secretos (secrets.yaml, ntfy.yaml, atticd.yaml).
+  - path_regex: modules/system/secrets/hosts/enerbyvm/.*\.yaml$
+    age: age1t82m6twv9sggfnq5sgaks26uyhuj3rltjxpvhmz09udyvervqckquxeert,age1a7xaws2xm54u5er6vn8nz9q2tkxj7mhzjf4e3cve4mfeuk9z4gtq6pukqg
+  # enerbyservice: VPS de servicios; hoy solo secrets.yaml.
+  - path_regex: modules/system/secrets/hosts/enerbyservice/.*\.yaml$
+    age: age1lrvus7r02navzzf353v6dn7utp3sx5e563yfjj5nvv6u4rzv8s0qwel4wn,age1a7xaws2xm54u5er6vn8nz9q2tkxj7mhzjf4e3cve4mfeuk9z4gtq6pukqg

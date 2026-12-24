@@ -19,6 +19,20 @@
         my.containers.enable = lib.mkForce false;
         my.containers.oci.enable = lib.mkForce false;
 
+        # QA del backup offsite (#30): el destino SFTP real no existe en el
+        # test; se usa un segundo repositorio local en la propia VM.
+        my.backup.restic.offsite.repository = "/var/backup/restic-offsite-qa";
+
+        # QA: entrada known_hosts ficticia (host de ejemplo RFC 5737 y clave
+        # de ejemplo) para verificar que el ssh de root la lee del fichero
+        # global. Nunca es una clave real.
+        my.backup.restic.offsite.sshKnownHosts = [
+          {
+            hostNames = [ "192.0.2.20" ];
+            publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
+          }
+        ];
+
         # El marco de test aporta su propio pkgs y prohíbe definir nixpkgs.config.
         # Reutilizamos el pkgs del host (que ya lleva la política de unfree) y
         # vaciamos nixpkgs.config para satisfacer esa restricción.
@@ -136,6 +150,10 @@
           };
         };
 
+        # QA del wrapper zsh (#18): alias exclusivo de /etc/zshrc para probar
+        # en tiempo de ejecución que skipGlobalRC no carga el rc global.
+        programs.zsh.shellAliases.qa-etc-only = "echo from-etc-zshrc";
+
         # QA: el host no trae sqlite3, restic ni curl en PATH; los añadimos
         # solo al nodo de test para verificar el snapshot de Grafana, el
         # restore restic y las métricas que expone el stack por HTTP.
@@ -164,13 +182,49 @@
                       description: "Regla de test: Prometheus -> Alertmanager -> alertmanager-ntfy -> ntfy."
           '')
         ];
-
       };
 
       testScript = ''
         machine.wait_for_unit("multi-user.target")
         machine.succeed("id enerby")
         machine.succeed("su - enerby -c 'zsh -c exit'")
+
+        # Wrapper zsh (#18): login shell envuelto, dotfiles de HM y un solo
+        # compinit con dump en $HOME. Se ejecuta como enerby en un zsh
+        # interactivo (wrapper -> dot-dir -> ~/.zshrc de HM).
+        machine.wait_for_unit("home-manager-enerby.service")
+
+        import shlex
+
+        def as_enerby(cmd):
+            return machine.succeed(
+                "su - enerby -c " + shlex.quote("zsh -ic " + shlex.quote(cmd))
+            )
+
+        zdotdir = as_enerby("print -r -- $ZDOTDIR").strip()
+        assert zdotdir.startswith("/nix/store/") and zdotdir.endswith("/zsh-dot-dir"), f"ZDOTDIR inesperado: {zdotdir}"
+        hist = as_enerby("print -r -- $HISTSIZE:$SAVEHIST:$HISTFILE").strip()
+        assert hist == "100000:100000:/home/enerby/.zsh_history", f"historial inesperado: {hist}"
+        dumpfile = as_enerby("print -r -- ''${_comp_dumpfile}").strip()
+        assert dumpfile == "/home/enerby/.zcompdump", f"_comp_dumpfile inesperado: {dumpfile}"
+        as_enerby("exit")
+        machine.succeed("test -s /home/enerby/.zcompdump")
+        etc_sourced = as_enerby("print -r -- ''${__ETC_ZSHRC_SOURCED:-unset}").strip()
+        assert etc_sourced == "unset", f"/etc/zshrc se cargó: {etc_sourced}"
+        ll = as_enerby("alias ll").strip()
+        assert "eza -l" in ll, f"alias ll de HM ausente: {ll}"
+        qa_alias = as_enerby("alias qa-etc-only 2>/dev/null || echo unset").strip()
+        assert qa_alias == "unset", f"alias de /etc/zshrc presente: {qa_alias}"
+        foot_path = as_enerby("command -v foot").strip()
+        assert foot_path, "foot no está en PATH"
+
+        # F1: el login shell (su - enerby, no interactivo) carga ~/.zprofile de
+        # HM y exporta sus sessionVariables (STARSHIP_CONFIG viene de
+        # hm-session-vars.sh).
+        login_starship = machine.succeed(
+            "su - enerby -c 'print -r -- $STARSHIP_CONFIG'"
+        ).strip()
+        assert login_starship == "/home/enerby/.config/starship.toml", f"STARSHIP_CONFIG no cargado en login: {login_starship}"
 
         # Preflight de hibernación (#14): swap activo en /dev/vdb, resume=
         # apuntando a él (boot.nix lo deriva de swapDevices[0]) y soporte
@@ -229,6 +283,12 @@
                 f"stat -c '%U:%G %a' /persist/etc/ssh/{key}.pub | grep -qx 'root:root 644'"
             )
 
+        # /root no persiste, pero su .ssh sí: impermanence lo bindea al
+        # arrancar para que el cliente ssh de root (restic offsite) conserve
+        # su identidad tras los reinicios.
+        machine.succeed("mountpoint -q /root/.ssh")
+        machine.succeed("stat -c '%U:%G %a' /persist/root/.ssh | grep -qx 'root:root 700'")
+
         # Regresión #30h: environment.persistence no repara un directorio
         # preexistente con otro dueño. Se simula /persist/var/lib/grafana
         # root:root y se comprueba que la regla de tmpfiles lo repara.
@@ -286,7 +346,10 @@
         # La copia de restic incluye /var/backup/grafana y debe ordenarse tras
         # el backup de Grafana (nombres reales de unidad).
         machine.succeed(
-            "systemctl show restic-backups-daily -p After -p Wants | grep -q grafana-backup.service"
+            "systemctl show restic-backups-daily -p After | grep -q grafana-backup.service"
+        )
+        machine.succeed(
+            "systemctl show restic-backups-daily -p Wants | grep -q grafana-backup.service"
         )
         machine.succeed("systemctl start restic-backups-daily")
         machine.succeed(
@@ -314,6 +377,47 @@
         machine.succeed(
             f"sqlite3 {restored_grafana} 'PRAGMA integrity_check;' | grep -qx ok"
         )
+
+        # Backup offsite (#30): segundo repo restic con su propio job, timer
+        # y contraseña de QA. La config del nodo apunta el repository a una
+        # ruta local porque el destino SFTP real no existe en el test.
+        machine.wait_for_unit("restic-backups-offsite.timer")
+        machine.succeed(
+            "systemctl show restic-backups-offsite -p After | grep -q grafana-backup.service"
+        )
+        machine.succeed(
+            "systemctl show restic-backups-offsite -p Wants | grep -q grafana-backup.service"
+        )
+        machine.succeed(
+            "systemctl show restic-backups-offsite -p Wants | grep -q restic-offsite-password.service"
+        )
+        machine.succeed("stat -c '%a %U' /var/lib/restic/offsite-password | grep -qx '600 root'")
+        # El ssh del servicio (root) lee /etc/ssh/ssh_known_hosts: la clave
+        # del destino offsite debe estar ahí (entrada ficticia de QA).
+        machine.succeed(
+            "grep -q '^192.0.2.20 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' /etc/ssh/ssh_known_hosts"
+        )
+        machine.succeed("systemctl start restic-backups-offsite")
+        machine.succeed(
+            "restic -r /var/backup/restic-offsite-qa --password-file /var/lib/restic/offsite-password snapshots"
+        )
+        machine.succeed(
+            "restic -r /var/backup/restic-offsite-qa --password-file /var/lib/restic/offsite-password check"
+        )
+        # Check del repo local daily: valida la integridad completa del repo
+        # del backup existente, no solo el snapshot recién restaurado.
+        machine.succeed(
+            "restic -r /var/backup/restic-qa --password-file /var/lib/restic/qa-password check"
+        )
+
+        machine.succeed("rm -rf /tmp/restore-offsite && mkdir -p /tmp/restore-offsite")
+        machine.succeed(
+            "restic -r /var/backup/restic-offsite-qa --password-file /var/lib/restic/offsite-password restore latest --target /tmp/restore-offsite"
+        )
+        restored_offsite = machine.succeed(
+            "sha256sum /tmp/restore-offsite/var/lib/backup-test/known.txt | cut -d' ' -f1"
+        ).strip()
+        assert expected == restored_offsite, f"sha256 distinto tras el restore offsite: {expected} != {restored_offsite}"
 
         # Camino de alerta (#27h): se tumba node exporter, Prometheus evalúa
         # QAAlertPathTest, Alertmanager la recibe y el puente la publica en el
@@ -387,6 +491,7 @@
         # failed; el backup bueno ya se verificó arriba. Limpiamos ese estado
         # conocido para que is-system-running no reporte degraded por él.
         machine.succeed("systemctl reset-failed grafana-backup.service || true")
+        machine.succeed("systemctl reset-failed restic-backups-offsite.service || true")
         machine.succeed("test \"$(systemctl is-system-running --wait)\" = running")
       '';
     };

@@ -9,11 +9,52 @@ let
     in
     if env != "" then env else "192.0.2.10";
 
+  # Claves known_hosts del destino offsite: una o varias líneas
+  # "<host> <tipo> <base64>" (p. ej. la salida de ssh-keyscan). Se ignoran
+  # líneas vacías y comentarios (# ...). En evaluación pura builtins.getEnv
+  # devuelve "": lista vacía y no se declara ninguna clave. Nunca se guardan
+  # IPs ni claves reales en el repo.
+  offsiteSshKnownHosts =
+    let
+      parseLine =
+        line:
+        let
+          fields = builtins.filter (s: s != "") (
+            builtins.filter builtins.isString (builtins.split "[[:space:]]+" line)
+          );
+        in
+        if builtins.length fields >= 3 && builtins.substring 0 1 (builtins.elemAt fields 0) != "#" then
+          {
+            hostNames = [ (builtins.elemAt fields 0) ];
+            publicKey = "${builtins.elemAt fields 1} ${builtins.elemAt fields 2}";
+          }
+        else
+          null;
+    in
+    builtins.filter (entry: entry != null) (
+      map parseLine (
+        builtins.filter builtins.isString (
+          builtins.split "\n" (builtins.getEnv "SDN_OFFSITE_SSH_KNOWN_HOSTS")
+        )
+      )
+    );
+
+  # Scrub de btrfs atado al hardware real: el VM test importa
+  # self.nixosModules.enerbyvm (sin _hardware-configuration.nix ni este
+  # módulo), así que no activa el scrub sobre su root no-btrfs; el módulo de
+  # NixOS exige al menos un btrfs montado en fileSystems si se habilita.
+  btrfsScrub = { config, lib, ... }: {
+    services.btrfs.autoScrub.enable = lib.mkIf (lib.any (fs: fs.fsType == "btrfs") (
+      lib.attrValues config.fileSystems
+    )) true;
+  };
+
   # Configuración NixOS completa de la VM, compartida entre la definición
   # del flake (nixosConfigurations) y el hive de Colmena.
   enerbyvmModules = [
     ./_hardware-configuration.nix
     self.nixosModules.enerbyvm
+    btrfsScrub
   ];
 in
 {
@@ -39,6 +80,8 @@ in
       fonts
       firefox
       packages
+      wrapper-zsh
+      wrapper-foot
       monitoring
       monitoring-backup
       backup
@@ -72,6 +115,16 @@ in
       ];
     };
 
+    # Offsite de QA (#30): segundo job restic con las mismas paths. El
+    # repository no se fija aquí: el módulo lo toma de SDN_OFFSITE_REPOSITORY
+    # o del placeholder público (con warning) en evaluación pura; el test de
+    # VM lo sobrescribe a una ruta local.
+    my.backup.restic.offsite = {
+      enable = true;
+      passwordFile = "/var/lib/restic/offsite-password";
+      sshKnownHosts = offsiteSshKnownHosts;
+    };
+
     # Orden entre unidades reales (verificado con nix eval):
     # restic-backups-daily.service copia /var/backup/grafana, así que debe
     # ejecutarse después de grafana-backup.service. `wants` arranca el backup
@@ -80,6 +133,16 @@ in
       wants = [
         "grafana-backup.service"
         "restic-qa-password.service"
+      ];
+      after = [ "grafana-backup.service" ];
+    };
+
+    # El job offsite copia las mismas rutas: mismo orden y misma contraseña
+    # de QA que el job local.
+    systemd.services.restic-backups-offsite = {
+      wants = [
+        "grafana-backup.service"
+        "restic-offsite-password.service"
       ];
       after = [ "grafana-backup.service" ];
     };
@@ -123,6 +186,27 @@ in
       script = ''
         if [ ! -s /var/lib/restic/qa-password ]; then
           ${pkgs.coreutils}/bin/head -c 32 /dev/urandom | ${pkgs.coreutils}/bin/base64 -w0 > /var/lib/restic/qa-password
+        fi
+      '';
+    };
+
+    # Contraseña del repo restic offsite de QA: aleatoria en el arranque,
+    # nunca en claro en el repo. Es solo de QA; producción usará sops-nix con
+    # custodia offline de la copia (ADR-0006).
+    systemd.services.restic-offsite-password = {
+      description = "Generar contraseña aleatoria para el repositorio restic offsite de QA";
+      wantedBy = [ "multi-user.target" ];
+      before = [ "restic-backups-offsite.service" ];
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        UMask = "0077";
+        StateDirectory = "restic";
+        StateDirectoryMode = "0700";
+      };
+      script = ''
+        if [ ! -s /var/lib/restic/offsite-password ]; then
+          ${pkgs.coreutils}/bin/head -c 32 /dev/urandom | ${pkgs.coreutils}/bin/base64 -w0 > /var/lib/restic/offsite-password
         fi
       '';
     };

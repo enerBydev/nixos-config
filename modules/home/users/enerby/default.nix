@@ -1,7 +1,6 @@
 _: {
   flake.homeModules.enerby = { pkgs, config, ... }: {
     home.username = "enerby";
-    home.homeDirectory = "/home/enerby";
     home.stateVersion = "26.11";
 
     # Nombres de directorios XDG explícitos (en inglés) para que coincidan
@@ -25,6 +24,7 @@ _: {
     # Identidad de Git del usuario.
     programs.git = {
       enable = true;
+      lfs.enable = true;
       settings = {
         user = {
           name = "enerBydev";
@@ -50,13 +50,12 @@ _: {
         extended = true;
       };
 
-      historySubstringSearch.enable = true;
+      # Búsqueda en historial: dueño único atuin (NC-15).
 
       setOptions = [
         "AUTOCD"
         "EXTENDED_GLOB"
         "CORRECT"
-        "MENU_COMPLETE"
         "INTERACTIVE_COMMENTS"
         "NO_BEEP"
       ];
@@ -79,11 +78,14 @@ _: {
       };
 
       # Completions extra + menú de selección.
+      # El ZDOTDIR del wrapper zsh es read-only (store): el dump de compinit
+      # debe ir a $HOME o compinit no puede escribirlo y re-escanea $fpath en
+      # cada shell interactivo.
       completionInit = ''
         fpath+=("${pkgs.zsh-completions}/share/zsh/site-functions" "${pkgs.nix-zsh-completions}/share/zsh/site-functions" "${pkgs.nix-zsh-completions}/share/zsh/plugins/nix")
         zstyle ':completion:*' menu select
         zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}' 'r:|[._-]=* r:|=*'
-        autoload -U compinit && compinit
+        autoload -U compinit && compinit -d "$HOME/.zcompdump"
       '';
 
       # Abreviaturas inteligentes (listas para agregar las tuyas).
