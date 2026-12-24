@@ -24,7 +24,8 @@
       # Home Manager no tiene la opción (y condicionarlo dentro del módulo
       # provoca recursión infinita).
       home-manager.users.enerby.programs.zsh.package = lib.mkIf (
-        self'.packages ? zsh && config.home-manager.users ? enerby
+        config.home-manager.users ? enerby
+        && config.programs.zsh.package.outPath == self'.packages.zsh.outPath
       ) self'.packages.zsh;
     }
   );
